@@ -15,7 +15,7 @@ class ControllerStartupStartup extends Controller {
 	public function index() {
 		// Store
 		// Do not assume browser-only server variables: catalog startup is also used by CLI/cron.
-		$is_https = function_exists('codecart_is_https') ? codecart_is_https() : (!empty($this->request->server['HTTPS']) && strtolower((string)$this->request->server['HTTPS']) !== 'off');
+		$is_https = codecart_is_https();
 		$host = isset($this->request->server['HTTP_HOST']) ? trim((string)$this->request->server['HTTP_HOST']) : '';
 
 		if ($host !== '') {
@@ -32,7 +32,9 @@ class ControllerStartupStartup extends Controller {
 		$store_column = $is_https ? 'ssl' : 'url';
 		$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "store WHERE REPLACE(`" . $store_column . "`, 'www.', '') = '" . $this->db->escape($current_store_url) . "'");
 		
-		if (isset($this->request->get['store_id'])) {
+		// Only API calls (admin order editing) may select a store explicitly; the storefront
+		// store always follows the requested domain.
+		if (isset($this->request->get['store_id']) && strpos((string)(isset($this->request->get['route']) ? $this->request->get['route'] : ''), 'api/') === 0) {
 			$this->config->set('config_store_id', (int)$this->request->get['store_id']);
 		} else if ($query->num_rows) {
 			$this->config->set('config_store_id', $query->row['store_id']);
@@ -46,19 +48,39 @@ class ControllerStartupStartup extends Controller {
 		}
 		
 		// Settings
-		$query = $this->db->query("SELECT * FROM `" . DB_PREFIX . "setting` WHERE store_id = '0' OR store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY store_id ASC");
-		
+		$store_id = (int)$this->config->get('config_store_id');
+		$query = $this->db->query("SELECT * FROM `" . DB_PREFIX . "setting` WHERE store_id = '0' OR store_id = '" . $store_id . "' ORDER BY store_id ASC");
+		// New Workbox options must never be inherited from store 0 by secondary shops.
+		// Read the two overrides from the settings already fetched: no extra query.
+		$workbox_flags = $store_id > 0 ? array(
+			'config_codecart_workbox_status' => 0,
+			'config_codecart_workbox_used' => 0,
+			'config_codecart_pwa_status' => 0,
+			'config_codecart_pwa_used' => 0,
+			'analytics_marketing_analytics_pro_status' => 0
+		) : array();
+
+		$this->config->set('config_home_meta_localized', array());
+		$this->config->set('config_store_localized', array());
 		foreach ($query->rows as $result) {
+			if (in_array($result['key'], array('config_home_meta_localized', 'config_store_localized'), true) && (int)$result['store_id'] !== $store_id) { continue; }
 			if (!$result['serialized']) {
 				$this->config->set($result['key'], $result['value']);
 			} else {
 				$this->config->set($result['key'], json_decode($result['value'], true));
 			}
+			if ($workbox_flags && (int)$result['store_id'] === $store_id && isset($workbox_flags[$result['key']])) {
+				$workbox_flags[$result['key']] = (int)$result['value'] === 1 ? 1 : 0;
+			}
+		}
+		foreach ($workbox_flags as $key => $enabled) {
+			$this->config->set($key, $enabled);
 		}
 
-		// Storefront image URLs may vary between original format and WebP based on Accept.
+		// Storefront image URLs may vary between original format and WebP/AVIF based on Accept.
 		// Tell HTTP/proxy caches about that negotiation; CLI/cron never enters this path.
-		if ((int)$this->config->get('config_image_webp') && function_exists('imagewebp')) {
+		if (((int)$this->config->get('config_image_webp') && function_exists('imagewebp'))
+			|| ((int)$this->config->get('config_image_avif') && function_exists('imageavif') && function_exists('imagecreatefromavif'))) {
 			$this->response->addHeader('Vary: Accept');
 		}
 
@@ -168,15 +190,26 @@ class ControllerStartupStartup extends Controller {
 						}
 					}
 				}
+
+				// Background requests (AJAX steps of the checkout, cart totals, live price) are sent
+				// to index.php?route=... relative to <base>, so they never carry the folder of the
+				// page that sent them. They continue in the language of that page.
+				if ($route === '' && $this->isBackgroundRequest()) {
+					$session_language = isset($this->session->data['language']) && is_string($this->session->data['language']) ? $this->session->data['language'] : '';
+					if (isset($languages[$session_language]) && !empty($languages[$session_language]['status'])) {
+						$url_language_code = $session_language;
+					}
+				}
+
 				$url_language_explicit = isset($languages[$url_language_code]);
 			}
 		}
 		
-		if (isset($this->session->data['language'])) {
+		if (isset($this->session->data['language']) && is_string($this->session->data['language'])) {
 			$code = $this->session->data['language'];
 		}
 				
-		if (isset($this->request->cookie['language']) && !array_key_exists($code, $languages)) {
+		if (isset($this->request->cookie['language']) && is_string($this->request->cookie['language']) && !array_key_exists($code, $languages)) {
 			$code = $this->request->cookie['language'];
 		}
 		
@@ -258,11 +291,15 @@ class ControllerStartupStartup extends Controller {
 		
 		// Set the config language_id
 		$this->config->set('config_language_id', $languages[$code]['language_id']);
+		if ($code !== (string)$this->config->get('config_language')) {
+			\CodeCart\Core\StoreLocale::apply($this->config, (int)$languages[$code]['language_id'], DIR_IMAGE);
+		}
 		$this->config->set('codecart_language_prefix_current', ($prefix_enabled && isset($language_prefixes[$code])) ? $language_prefixes[$code] : '');
 
 		// Customer
 		$customer = new Cart\Customer($this->registry);
 		$this->registry->set('customer', $customer);
+
 		
 		// Customer Group
 		if (isset($this->session->data['customer']) && isset($this->session->data['customer']['customer_group_id'])) {
@@ -277,8 +314,13 @@ class ControllerStartupStartup extends Controller {
 			$this->config->set('config_customer_group_id', $this->config->get('config_customer_group_id'));
 		}
 		
+		// Optional first-party campaign metadata. No extra DB queries on page views.
+		if ($this->config->get('analytics_marketing_analytics_pro_status') || !empty($this->session->data['codecart_campaign']) || !empty($this->session->data['codecart_webmcp_cart'])) {
+			\CodeCart\Core\CampaignAttribution::captureSession($this->registry);
+		}
+
 		// Tracking Code
-		if (isset($this->request->get['tracking'])) {
+		if (isset($this->request->get['tracking']) && is_string($this->request->get['tracking']) && $this->request->get['tracking'] !== '') {
 			setcookie('tracking', $this->request->get['tracking'], time() + 3600 * 24 * 1000, '/');
 		
 			$this->db->query("UPDATE `" . DB_PREFIX . "marketing` SET clicks = (clicks + 1) WHERE code = '" . $this->db->escape($this->request->get['tracking']) . "'");
@@ -291,11 +333,11 @@ class ControllerStartupStartup extends Controller {
 		
 		$currencies = $this->model_localisation_currency->getCurrencies();
 		
-		if (isset($this->session->data['currency'])) {
+		if (isset($this->session->data['currency']) && is_string($this->session->data['currency'])) {
 			$code = $this->session->data['currency'];
 		}
 		
-		if (isset($this->request->cookie['currency']) && !array_key_exists($code, $currencies)) {
+		if (isset($this->request->cookie['currency']) && is_string($this->request->cookie['currency']) && !array_key_exists($code, $currencies)) {
 			$code = $this->request->cookie['currency'];
 		}
 		
@@ -342,5 +384,59 @@ class ControllerStartupStartup extends Controller {
 		
 		// Encryption
 		$this->registry->set('encryption', new Encryption());
+	}
+
+	/**
+	 * Cart-recovery consent bridges for checkout pages.
+	 *
+	 * Runs as a separate pre-action after startup/seo_url: with SEO URLs the
+	 * checkout route (for example /checkout/) is only known after alias
+	 * decoding, so index() cannot decide which checkout page is being opened.
+	 * Still runs before any controller renders the theme header.
+	 */
+	public function cartRecovery() {
+        // OFF is inert: no checkout scripts, Ajax or extra queries for disabled carts.
+        if ((bool)$this->config->get('codecart_abandoned_cart_status')
+            && (string)$this->config->get('codecart_abandoned_cart_source') !== 'external') {
+            $cartCheckoutRoute = (string)($this->request->get['route'] ?? '');
+            $cartCustomRoute = false;
+            if ((string)$this->config->get('codecart_abandoned_cart_checkout_mode') === 'custom') {
+                $cartCustomUrl = parse_url((string)$this->config->get('codecart_abandoned_cart_checkout_url'));
+                $cartCustomArgs = array();
+                if (is_array($cartCustomUrl) && isset($cartCustomUrl['query'])) { parse_str((string)$cartCustomUrl['query'], $cartCustomArgs); }
+                $cartCustomTarget = (string)($cartCustomArgs['route'] ?? '');
+                if ($cartCustomTarget !== '') {
+                    $cartCustomRoute = $cartCheckoutRoute !== '' && $cartCustomTarget === $cartCheckoutRoute;
+                } elseif (is_array($cartCustomUrl) && isset($cartCustomUrl['path'])) {
+                    // A pretty custom checkout URL (/checkout-fast/) has no route parameter: match its path.
+                    $cartRequestPath = (string)parse_url((string)($this->request->server['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+                    $cartCustomRoute = trim(rawurldecode($cartRequestPath), '/') !== ''
+                        && strcasecmp(trim(rawurldecode($cartRequestPath), '/'), trim(rawurldecode((string)$cartCustomUrl['path']), '/')) === 0;
+                }
+            }
+            if ($this->customer->isLogged()) {
+                if ($cartCheckoutRoute === 'checkout/checkout' || $cartCheckoutRoute === 'checkout/uni_checkout' || $cartCustomRoute) {
+                    $this->document->addScript('catalog/view/javascript/codecart/registered-cart-consent.js?v=3.0.6.2');
+                }
+            } elseif ((bool)$this->config->get('codecart_abandoned_cart_guest_capture')) {
+                // Load on the actual checkout route, independent of the active template.
+                // Native guest forms already containing a reminder-consent checkbox
+                // are detected by the bridge and must not receive a duplicate.
+                if ($cartCheckoutRoute === 'checkout/checkout'
+                    || $cartCheckoutRoute === 'checkout/uni_checkout'
+                    || $cartCustomRoute) {
+                    $this->document->addScript('catalog/view/javascript/codecart/guest-cart-uni-consent.js?v=3.0.6.6');
+                }
+            }
+        }
+	}
+
+	private function isBackgroundRequest() {
+		$server = $this->request->server;
+		if (isset($server['HTTP_X_REQUESTED_WITH']) && strtolower((string)$server['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+			return true;
+		}
+		$mode = isset($server['HTTP_SEC_FETCH_MODE']) ? strtolower((string)$server['HTTP_SEC_FETCH_MODE']) : '';
+		return $mode !== '' && $mode !== 'navigate';
 	}
 }

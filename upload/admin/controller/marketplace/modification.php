@@ -37,21 +37,7 @@ class ControllerMarketplaceModification extends Controller {
 
             $this->session->data['success'] = $this->language->get('text_success');
 
-            $url = '';
-
-            if (isset($this->request->get['sort'])) {
-                $url .= '&sort=' . $this->request->get['sort'];
-            }
-
-            if (isset($this->request->get['order'])) {
-                $url .= '&order=' . $this->request->get['order'];
-            }
-
-            if (isset($this->request->get['page'])) {
-                $url .= '&page=' . $this->request->get['page'];
-            }
-
-
+            $url = $this->listQuery();
 
             if (!isset($this->request->get['update'])) {
                 $this->response->redirect($this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . $url, true));
@@ -72,6 +58,12 @@ class ControllerMarketplaceModification extends Controller {
         $this->load->model('setting/modification');
 
         if (isset($this->request->get['modification_id']) AND isset($this->request->get['backup_id'])) {
+            if (!$this->user->hasPermission('modify', 'marketplace/modification')) {
+                $this->load->language('marketplace/modification');
+                $this->session->data['error_warning'] = $this->language->get('error_permission');
+                $this->response->redirect($this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'], true));
+                return;
+            }
 
             $backup = $this->model_setting_modification->getModificationBackup($this->request->get['modification_id'],$this->request->get['backup_id']);
 
@@ -350,19 +342,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
-
-			if (isset($this->request->get['sort'])) {
-				$url .= '&sort=' . $this->request->get['sort'];
-			}
-
-			if (isset($this->request->get['order'])) {
-				$url .= '&order=' . $this->request->get['order'];
-			}
-
-			if (isset($this->request->get['page'])) {
-				$url .= '&page=' . $this->request->get['page'];
-			}
+			$url = $this->listQuery();
 
 			$this->response->redirect($this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . $url, true));
 		}
@@ -451,11 +431,11 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 			$log[] = '================================================================';
 
 			foreach ($sources as $source) {
-				$xml = isset($source['xml']) ? (string)$source['xml'] : '';
-				$current_id = isset($source['modification_id']) ? (int)$source['modification_id'] : 0;
-				$current_code = isset($source['code']) ? (string)$source['code'] : '';
-				$current_name = isset($source['name']) ? (string)$source['name'] : $current_code;
-				$source_type = isset($source['source']) ? (string)$source['source'] : 'database';
+				$xml = (string)$source['xml'];
+				$current_id = $source['modification_id'];
+				$current_code = $source['code'];
+				$current_name = $source['name'];
+				$source_type = $source['source'];
 				$source_key = $current_id > 0 ? (string)$current_id : $source_type . ':' . $current_code;
 				$source_file = $source_type === 'core' ? 'system/modification.xml' : ($source_type === 'system' ? 'system/' . basename($current_code) : '');
 				$mod_failed = false;
@@ -502,6 +482,8 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 				$name_node = $dom->getElementsByTagName('name')->item(0);
 				$code_node = $dom->getElementsByTagName('code')->item(0);
+				$version_node = $dom->getElementsByTagName('version')->item(0);
+				$current_version = $version_node ? trim((string)$version_node->textContent) : '';
 				if ($name_node && trim((string)$name_node->textContent) !== '') { $current_name = trim((string)$name_node->textContent); }
 				if ($code_node && trim((string)$code_node->textContent) !== '') { $current_code = trim((string)$code_node->textContent); }
 				$log[] = 'MOD: ' . $current_name . ($current_id > 0 ? ' [ID ' . $current_id . ']' : '');
@@ -559,6 +541,14 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 								foreach ($operations as $operation) {
 									$operation_index++;
+                                    // Legacy compatibility releases patched the old hreflang method.
+                                    // The new core supplies equivalent news/gallery handling natively.
+                                    if ($current_code==='unishop2_compatibility_pro_100' && preg_match('/^1\.0\.[0-7]$/D',$current_version)
+                                        && $key==='catalog/controller/common/header.php' && strpos($modification[$key],'SeoPolicy::buildHreflangSet(')!==false) {
+                                        $ignored_operations++;
+                                        $log[]='COMPATIBILITY SATISFIED [OP '.$operation_index.']: native regional hreflang';
+                                        continue;
+                                    }
 									$error = $operation->getAttribute('error');
 									$ignoreif = $operation->getElementsByTagName('ignoreif')->item(0);
 									if ($ignoreif) {
@@ -575,11 +565,26 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 									$add_element=$operation->getElementsByTagName('add')->item(0);
 									if (!$search_element || !$add_element) { $build_errors++; $mod_failed=true; $mod_issue='Invalid operation: missing <search> or <add>'; $mod_issue_file=$key; $issues[] = array('severity'=>'error','operation'=>$operation_index,'file'=>$key,'reason'=>$mod_issue,'search'=>''); $log[]='ERROR: '.$mod_issue; break 4; }
 
+									if (\CodeCart\Core\AdminTableAudit::nativeBlogViewsSatisfies($key, $modification[$key], (string)$add_element->textContent, (string)$add_element->getAttribute('position'), $search_element->getAttribute('regex') === 'true')) {
+										$ignored_operations++;
+										$issues[] = array('severity'=>'info','operation'=>$operation_index,'file'=>$key,'reason'=>'Native blog views column already present','search'=>$this->shortCompatibilityMessage((string)$search_element->textContent));
+										$log[]='COMPATIBILITY SATISFIED [OP '.$operation_index.']: native blog views column';
+										continue;
+									}
+
 									if ($search_element->getAttribute('regex') != 'true') {
 										$search=$search_element->textContent; $trim=$search_element->getAttribute('trim'); $index=$search_element->getAttribute('index');
 										if (!$trim || $trim=='true') { $search=trim($search); }
 										$add=$add_element->textContent; $trim=$add_element->getAttribute('trim'); $position=$add_element->getAttribute('position'); $offset=$add_element->getAttribute('offset');
 										$offset=$offset===''?0:(int)$offset; if ($trim=='true') { $add=trim($add); }
+										if ($search !== '' && strpos($modification[$key], $search) === false) {
+											$legacy_anchor = $this->legacyAnchor($key, $search, (string)$position);
+											if ($legacy_anchor !== '' && strpos($modification[$key], $legacy_anchor) !== false) {
+												$log[]='LEGACY ANCHOR [OP '.$operation_index.']: OpenCart 3 line matched to its CodeCart equivalent';
+												$search = $legacy_anchor;
+											}
+										}
+										$add = $this->normalizeCompatibilityAdd($current_code, $current_version, $key, $search, $add);
 										$log[]='CODE: '.$search; $indexes=$index!==''?explode(',',$index):array(); $i=0; $lines=explode("\n",$modification[$key]);
 										for ($line_id=0;$line_id<count($lines);$line_id++) {
 											$line=$lines[$line_id]; $match=false;
@@ -596,6 +601,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 										$modification[$key]=implode("\n",$lines);
 									} else {
 										$search=trim($search_element->textContent); $limit=$search_element->getAttribute('limit'); $replace=trim($add_element->textContent); $limit=$limit?(int)$limit:-1; $match=array();
+										$replace = $this->normalizeCompatibilityAdd($current_code, $current_version, $key, $search, $replace);
 										$match_count=@preg_match_all($search,$modification[$key],$match,PREG_OFFSET_CAPTURE);
 										if ($match_count===false) { $build_errors++; $mod_failed=true; $mod_issue='Invalid regular expression'; $mod_issue_file=$key; $issues[] = array('severity'=>'error','operation'=>$operation_index,'file'=>$key,'reason'=>$mod_issue,'search'=>$this->shortCompatibilityMessage($search)); $log[]='ERROR: '.$mod_issue.' in '.$key; break 4; }
 										if ($limit>0) { $match[0]=array_slice($match[0],0,$limit); }
@@ -608,7 +614,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 									if ($status) { $applied_matches++; }
 
 									if (!$status) {
-										$search_preview = $search_element ? $this->shortCompatibilityMessage((string)$search_element->textContent) : '';
+										$search_preview = $this->shortCompatibilityMessage((string)$search_element->textContent);
 										if ($this->isCodeCartCompatibilitySatisfied($current_code, $key, (string)$search_element->textContent)) {
 											$ignored_operations++;
 											$issues[] = array('severity'=>'info','operation'=>$operation_index,'file'=>$key,'reason'=>'Satisfied by CodeCart compatibility layer','search'=>$search_preview);
@@ -621,7 +627,15 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 											$log[]='SKIPPED OPTIONAL [OP '.$operation_index.']: search code not found';
 											continue;
 										}
-										$build_errors++; $mod_failed=true; $mod_issue=$error=='abort'?'Required search code not found (abort)':'Required search code not found'; $mod_issue_file=$key;
+										if ($error!='abort') {
+											// OpenCart 3 semantics: without error="abort" the remaining operations of this
+											// file are dropped and the other files of the modification stay applied.
+											$skipped_operations++;
+											$issues[] = array('severity'=>'warning','operation'=>$operation_index,'file'=>$key,'reason'=>'Search code not found: remaining operations for this file skipped','search'=>$search_preview);
+											$log[]='NOT FOUND [OP '.$operation_index.'] - REMAINING OPERATIONS FOR THIS FILE SKIPPED';
+											break;
+										}
+										$build_errors++; $mod_failed=true; $mod_issue='Required search code not found (abort)'; $mod_issue_file=$key;
 										$issues[] = array('severity'=>'error','operation'=>$operation_index,'file'=>$key,'reason'=>$mod_issue,'search'=>$search_preview);
 										$log[]='NOT FOUND [OP '.$operation_index.'] - ENTIRE MODIFICATION ROLLED BACK!'; break 4;
 									}
@@ -629,11 +643,11 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 							}
 						}
 						if (!$file_node_matched) {
-							$required_target=false; $optional_count=0;
-							foreach ($operations as $operation) { if ($operation->getAttribute('error') === 'skip') { $optional_count++; } else { $required_target=true; } }
+							// OpenCart 3 ignores a <file> whose path matches nothing: modules routinely carry
+							// operations for themes and extensions that are not installed on this store.
 							$missing_target = implode(' | ',$path_patterns);
-							if ($required_target) { $build_errors++; $mod_failed=true; $mod_issue='Required target file not found'; $mod_issue_file=$missing_target; $issues[] = array('severity'=>'error','operation'=>0,'file'=>$missing_target,'reason'=>$mod_issue,'search'=>''); $log[]='ERROR: '.$mod_issue.' '.$mod_issue_file; break; }
-							if ($optional_count>0) { $skipped_operations += $optional_count; $issues[] = array('severity'=>$this->isLanguageTargetFile($missing_target) ? 'info' : 'warning','operation'=>0,'file'=>$missing_target,'reason'=>$optional_count.' optional operation(s): target file not found','search'=>''); $log[]='TARGET NOT FOUND - '.$optional_count.' OPTIONAL OPERATION(S) SKIPPED: '.$missing_target; }
+							$missing_count = count($operations);
+							if ($missing_count>0) { $skipped_operations += $missing_count; $issues[] = array('severity'=>$this->isLanguageTargetFile($missing_target) ? 'info' : 'warning','operation'=>0,'file'=>$missing_target,'reason'=>$missing_count.' operation(s) skipped: target file not found','search'=>''); $log[]='TARGET NOT FOUND - '.$missing_count.' OPERATION(S) SKIPPED: '.$missing_target; }
 						}
 					}
 				}
@@ -642,12 +656,16 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 					foreach ($modification as $changed_key=>$changed_value) {
 						$before=array_key_exists($changed_key,$recovery)?$recovery[$changed_key]:(isset($original[$changed_key])?$original[$changed_key]:null);
 						if ($before===$changed_value || substr($changed_key,-4)!=='.php') { continue; }
-						try { token_get_all($changed_value,TOKEN_PARSE); } catch (\Throwable $e) {
+						try { \PhpToken::tokenize($changed_value, TOKEN_PARSE); } catch (\Throwable $e) {
 							$build_errors++; $mod_failed=true; $mod_issue='Generated PHP syntax is invalid: '.$this->shortCompatibilityMessage($e->getMessage()); $mod_issue_file=$changed_key; $issues[] = array('severity'=>'error','operation'=>0,'file'=>$changed_key,'reason'=>$mod_issue,'search'=>''); $log[]='ERROR: '.$mod_issue.' in '.$changed_key; break;
 						}
 					}
 				}
 
+				$no_operations_applied = !$mod_failed && $applied_matches === 0 && $ignored_operations === 0 && $skipped_operations > 0;
+				if ($no_operations_applied) {
+					$issues[] = array('severity'=>'error','operation'=>0,'file'=>'','reason'=>'No operations applied: all applicable searches or targets were skipped','search'=>'');
+				}
 				if ($mod_failed) {
 					$modification = $recovery;
 					$failed_modifications++;
@@ -655,9 +673,20 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 				} else {
 					foreach ($modification as $changed_key => $changed_value) {
 						$before = array_key_exists($changed_key, $recovery) ? $recovery[$changed_key] : (isset($original[$changed_key]) ? $original[$changed_key] : null);
-						if ($before !== $changed_value) { $changed_files_for_mod[$changed_key] = true; }
+						if ($before !== $changed_value) {
+                            $changed_files_for_mod[$changed_key] = true;
+                            // A syntactically valid OCMOD can still insert a header without
+                            // a body cell. Attribute new structural mismatches to this mod.
+                            if (is_string($before) && str_starts_with($changed_key, 'admin/view/template/') && str_ends_with($changed_key, '.twig')) {
+                                foreach (\CodeCart\Core\AdminTableAudit::introduced($before, $changed_value) as $table_issue) {
+                                    $reason = 'Admin table column mismatch: expected ' . $table_issue['expected'] . ', actual ' . $table_issue['actual'] . ' at row line ' . $table_issue['row_line'];
+                                    $issues[] = array('severity'=>'warning','operation'=>0,'file'=>$changed_key,'reason'=>$reason,'search'=>'');
+                                    $log[] = 'TABLE STRUCTURE WARNING: ' . $current_name . ' - ' . $changed_key . ': ' . $reason;
+                                }
+                            }
+                        }
 					}
-					$log[] = 'RESULT: ' . ($skipped_operations > 0 ? 'APPLIED WITH OPTIONAL SKIPS' : 'APPLIED');
+					$log[] = 'RESULT: ' . ($no_operations_applied ? 'NOT APPLIED - no matching operations' : ($skipped_operations > 0 ? 'APPLIED WITH OPTIONAL SKIPS' : 'APPLIED'));
 				}
 
 				$changed_file_list = array_keys($changed_files_for_mod);
@@ -671,10 +700,10 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 					$compatibility[$source_key] = array(
 						'source' => $source_type,
 						'source_file' => $source_file,
-						'state' => $mod_failed ? 'error' : ($this->hasCompatibilityWarnings($issues) ? 'warning' : 'ok'),
+						'state' => ($mod_failed || $no_operations_applied) ? 'error' : ($this->hasCompatibilityWarnings($issues) ? 'warning' : 'ok'),
 						'name' => $current_name,
 						'code' => $current_code,
-						'message' => $mod_failed ? $this->shortCompatibilityMessage($mod_issue) : '',
+						'message' => $mod_failed ? $this->shortCompatibilityMessage($mod_issue) : ($no_operations_applied ? 'No operations applied: all applicable searches or targets were skipped' : ''),
 						'file' => $mod_failed ? $mod_issue_file : '',
 						'declared_operations' => $declared_operations,
 						'applied_matches' => $applied_matches,
@@ -706,7 +735,6 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
             // working tree remains active while compatibility is analysed. Immediately before
             // publishing, remove the build marker first; if filesystem writing then fails,
             // startup falls back to original Core files instead of loading a half-built tree.
-            $build_marker_ok = false;
             $publish_error = '';
 
             try {
@@ -734,8 +762,11 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
                     if (is_file($file) && !@unlink($file) && is_file($file)) {
                         throw new \RuntimeException('Unable to remove old modification file: ' . $file);
                     }
-                    if (is_dir($file) && !@rmdir($file) && is_dir($file)) {
-                        throw new \RuntimeException('Unable to remove old modification directory: ' . $file);
+                    if (is_dir($file) && !@rmdir($file)) {
+                        clearstatcache(true, $file);
+                        if (is_dir($file)) {
+                            throw new \RuntimeException('Unable to remove old modification directory: ' . $file);
+                        }
                     }
                 }
 
@@ -800,21 +831,6 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 				$this->session->data['success'] = $this->language->get('text_success');
 			}
 
-			$url = '';
-
-			if (isset($this->request->get['sort'])) {
-				$url .= '&sort=' . $this->request->get['sort'];
-			}
-
-			if (isset($this->request->get['order'])) {
-				$url .= '&order=' . $this->request->get['order'];
-			}
-
-			if (isset($this->request->get['page'])) {
-				$url .= '&page=' . $this->request->get['page'];
-			}
-
-			//$this->response->redirect($this->url->link(!empty($data['redirect']) ? $data['redirect'] : 'marketplace/modification', 'user_token=' . $this->session->data['user_token'] . $url, true));
 		}
 
 		if ($is_ajax) {
@@ -872,7 +888,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 	private function isLanguageTargetFile($path) {
 		$path = str_replace('\\', '/', strtolower((string)$path));
-		return strpos($path, '/language/') !== false || strpos($path, '/language/') === 0 || strpos($path, 'language/') === 0;
+		return strpos($path, '/language/') !== false || strpos($path, 'language/') === 0;
 	}
 
 	private function countCompatibilityIssues(array $issues, $severity) {
@@ -889,7 +905,38 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 	private function shortCompatibilityMessage($message) {
 		$message = trim(preg_replace('/\s+/u', ' ', (string)$message));
-		return function_exists('mb_substr') ? mb_substr($message, 0, 240, 'UTF-8') : substr($message, 0, 240);
+		return mb_substr($message, 0, 240, 'UTF-8');
+	}
+
+	/**
+	 * Lines of OpenCart 3.0.x that popular modules search for and that read differently
+	 * in CodeCart (asset version suffix, extra class, escaped output). Returns the
+	 * CodeCart line for the same place, or '' when there is none. Entries that are only
+	 * the beginning of a line are not offered to position="replace".
+	 */
+	private function legacyAnchor($file, $search, $position) {
+		static $anchors = null;
+		if ($anchors === null) {
+			$path = DIR_SYSTEM . 'config/codecart_ocmod_anchors.php';
+			$anchors = is_file($path) ? (array)require($path) : array();
+		}
+		$file = preg_replace('~^catalog/view/theme/[^/]+/template/~', 'catalog/view/theme/*/template/', str_replace('\\', '/', (string)$file));
+		if (!isset($anchors[$file][$search])) {
+			return '';
+		}
+		$entry = $anchors[$file][$search];
+		if ($position === 'replace' && empty($entry[1])) {
+			return '';
+		}
+		return (string)$entry[0];
+	}
+
+	private function normalizeCompatibilityAdd($code, $version, $file, $search, $add) {
+		$framework = $this->registry->get('codecart_compatibility_framework');
+		if ($framework && method_exists($framework, 'normalizeOcmodAdd')) {
+			return $framework->normalizeOcmodAdd((string)$code, (string)$version, (string)$file, (string)$search, (string)$add);
+		}
+		return $add;
 	}
 
 	private function isCodeCartCompatibilitySatisfied($code, $file, $search) {
@@ -1034,21 +1081,72 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
-
-			if (isset($this->request->get['sort'])) {
-				$url .= '&sort=' . $this->request->get['sort'];
-			}
-
-			if (isset($this->request->get['order'])) {
-				$url .= '&order=' . $this->request->get['order'];
-			}
-
-			if (isset($this->request->get['page'])) {
-				$url .= '&page=' . $this->request->get['page'];
-			}
+			$url = $this->listQuery();
 
 			$this->response->redirect($this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . $url, true));
+		}
+
+		$this->getList();
+	}
+
+	public function bulkEnable() {
+		$this->setSelectedStatus(true);
+	}
+
+	public function bulkDisable() {
+		$this->setSelectedStatus(false);
+	}
+
+	private function setSelectedStatus($enabled) {
+		$this->load->language('marketplace/modification');
+		$this->document->setTitle($this->language->get('heading_title'));
+		$this->load->model('setting/modification');
+
+		$token = isset($this->request->get['user_token']) ? $this->request->get['user_token'] : null;
+		if (!is_string($token) || !isset($this->session->data['user_token']) || !hash_equals($this->session->data['user_token'], $token) || !$this->user->hasPermission('access', 'marketplace/modification') || !$this->validate()) {
+			$this->response->addHeader('HTTP/1.1 403 Forbidden');
+			$this->error['warning'] = $this->language->get('error_permission');
+		} elseif ($this->request->server['REQUEST_METHOD'] !== 'POST') {
+			$this->response->addHeader('HTTP/1.1 405 Method Not Allowed');
+			$this->response->addHeader('Allow: POST');
+			$this->error['warning'] = $this->language->get('error_bulk_method');
+		} else {
+			$selected = isset($this->request->post['selected']) ? $this->request->post['selected'] : array();
+			if (!is_array($selected) || !$selected) {
+				$this->error['warning'] = $this->language->get('error_bulk_selected');
+			} else {
+				$modification_ids = array();
+				foreach ($selected as $modification_id) {
+					if ((!is_string($modification_id) && !is_int($modification_id)) || filter_var($modification_id, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1, 'max_range' => 2147483647))) === false) {
+						$this->error['warning'] = $this->language->get('error_bulk_selected');
+						break;
+					}
+				}
+
+				// Validate the entire selection before changing any modification.
+				if (!$this->error) {
+					$modification_ids = array_unique(array_map('intval', $selected));
+					foreach ($modification_ids as $modification_id) {
+						if (!$this->model_setting_modification->getModification($modification_id)) {
+							$this->error['warning'] = $this->language->get('error_bulk_selected');
+							break;
+						}
+					}
+				}
+
+				if (!$this->error) {
+					foreach ($modification_ids as $modification_id) {
+						if ($enabled) {
+							$this->model_setting_modification->enableModification($modification_id);
+						} else {
+							$this->model_setting_modification->disableModification($modification_id);
+						}
+					}
+					$this->session->data['success'] = sprintf($this->language->get($enabled ? 'text_bulk_enabled' : 'text_bulk_disabled'), count($modification_ids));
+					$this->response->redirect($this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . $this->listQuery(), true));
+					return;
+				}
+			}
 		}
 
 		$this->getList();
@@ -1066,19 +1164,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
-
-			if (isset($this->request->get['sort'])) {
-				$url .= '&sort=' . $this->request->get['sort'];
-			}
-
-			if (isset($this->request->get['order'])) {
-				$url .= '&order=' . $this->request->get['order'];
-			}
-
-			if (isset($this->request->get['page'])) {
-				$url .= '&page=' . $this->request->get['page'];
-			}
+			$url = $this->listQuery();
 
 			$this->response->redirect($this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . $url, true));
 		}
@@ -1098,19 +1184,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
-
-			if (isset($this->request->get['sort'])) {
-				$url .= '&sort=' . $this->request->get['sort'];
-			}
-
-			if (isset($this->request->get['order'])) {
-				$url .= '&order=' . $this->request->get['order'];
-			}
-
-			if (isset($this->request->get['page'])) {
-				$url .= '&page=' . $this->request->get['page'];
-			}
+			$url = $this->listQuery();
 
 			$this->response->redirect($this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . $url, true));
 		}
@@ -1132,19 +1206,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
-
-			if (isset($this->request->get['sort'])) {
-				$url .= '&sort=' . $this->request->get['sort'];
-			}
-
-			if (isset($this->request->get['order'])) {
-				$url .= '&order=' . $this->request->get['order'];
-			}
-
-			if (isset($this->request->get['page'])) {
-				$url .= '&page=' . $this->request->get['page'];
-			}
+			$url = $this->listQuery();
 
 			$this->response->redirect($this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . $url, true));
 		}
@@ -1179,11 +1241,48 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 		foreach (explode("\n", $raw) as $line) {
 			$trim = trim($line);
 			if ($trim === '') { continue; }
-			if (preg_match('/^(===|DATE:|CORE:|SOURCES:|MOD:|RESULT:|SUMMARY:|ERROR:|PUBLISH ERROR:|SKIPPED OPTIONAL|TARGET NOT FOUND|NOT FOUND)/i', $trim)) {
+			if (preg_match('/^(===|DATE:|CORE:|SOURCES:|MOD:|RESULT:|SUMMARY:|ERROR:|PUBLISH ERROR:|SKIPPED OPTIONAL|TARGET NOT FOUND|NOT FOUND|COMPATIBILITY SATISFIED|IGNORED:)/i', $trim)) {
 				$out[] = $line;
 			}
 		}
 		return implode("\n", $out);
+	}
+
+	private function listQuery() {
+		$params = array();
+		foreach (array('sort', 'order', 'page', 'compatibility_filter', 'filter_search') as $key) {
+			if (isset($this->request->get[$key]) && is_scalar($this->request->get[$key])) {
+				$params[$key] = html_entity_decode((string)$this->request->get[$key], ENT_QUOTES, 'UTF-8');
+			}
+		}
+		return $params ? '&' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : '';
+	}
+
+	private static function matchesCompatibilityFilter(array $item, $filter) {
+		if ($filter === '' || $filter === 'active') { return true; }
+		if ($filter === 'skipped') { return !empty($item['skipped_operations']); }
+		if ($filter === 'issues') { return !empty($item['issues_count']); }
+		return ($item['state'] ?? 'unchecked') === $filter;
+	}
+
+	private static function selectCompatibilityRows(array $rows, array $map, $filter, $sort, $order) {
+		if ($filter !== '') {
+			$rows = array_filter($rows, static function ($row) use ($map, $filter) {
+				$item = $map[$row['modification_id']] ?? array();
+				return !empty($row['status']) && self::matchesCompatibilityFilter((array)$item, $filter);
+			});
+		}
+		if ($sort === 'compatibility') {
+			$rank = array('error'=>0, 'warning'=>1, 'unchecked'=>2, 'disabled'=>3, 'ok'=>4);
+			$direction = strtoupper((string)$order) === 'DESC' ? -1 : 1;
+			usort($rows, static function ($a, $b) use ($map, $rank, $direction) {
+				$sa = !empty($a['status']) ? ($map[$a['modification_id']]['state'] ?? 'unchecked') : 'disabled';
+				$sb = !empty($b['status']) ? ($map[$b['modification_id']]['state'] ?? 'unchecked') : 'disabled';
+				$compare = ($rank[$sa] ?? 9) <=> ($rank[$sb] ?? 9);
+				return $direction * ($compare ?: strcasecmp($a['name'], $b['name']));
+			});
+		}
+		return $rows;
 	}
 
 	protected function getList() {
@@ -1211,25 +1310,12 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 		}
 
 		$compatibility_filter = isset($this->request->get['compatibility_filter']) ? (string)$this->request->get['compatibility_filter'] : '';
-		$allowed_filters = array('', 'active', 'ok', 'warning', 'error', 'issues');
+		$allowed_filters = array('', 'active', 'ok', 'warning', 'error', 'skipped', 'issues');
 		if (!in_array($compatibility_filter, $allowed_filters, true)) { $compatibility_filter = ''; }
+		$filter_search = is_string($this->request->get['filter_search'] ?? null) ? utf8_substr(trim(html_entity_decode($this->request->get['filter_search'], ENT_QUOTES, 'UTF-8')), 0, 80) : '';
+		$search_url = $filter_search !== '' ? '&filter_search=' . rawurlencode($filter_search) : '';
 
-		$url = '';
-
-		if (isset($this->request->get['sort'])) {
-			$url .= '&sort=' . $this->request->get['sort'];
-		}
-
-		if (isset($this->request->get['order'])) {
-			$url .= '&order=' . $this->request->get['order'];
-		}
-
-		if (isset($this->request->get['page'])) {
-			$url .= '&page=' . $this->request->get['page'];
-		}
-		if ($compatibility_filter !== '') {
-			$url .= '&compatibility_filter=' . rawurlencode($compatibility_filter);
-		}
+		$url = $this->listQuery();
 
 		$data['breadcrumbs'] = array();
 
@@ -1246,6 +1332,8 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 		$data['refresh'] = $this->url->link('marketplace/modification/refresh', 'user_token=' . $this->session->data['user_token'] . $url, true);
 		$data['clear'] = $this->url->link('marketplace/modification/clear', 'user_token=' . $this->session->data['user_token'] . $url, true);
 		$data['delete'] = $this->url->link('marketplace/modification/delete', 'user_token=' . $this->session->data['user_token'] . $url, true);
+		$data['bulk_enable'] = $this->url->link('marketplace/modification/bulkEnable', 'user_token=' . $this->session->data['user_token'] . $url, true);
+		$data['bulk_disable'] = $this->url->link('marketplace/modification/bulkDisable', 'user_token=' . $this->session->data['user_token'] . $url, true);
 		$data['details_url'] = str_replace('&amp;', '&', $this->url->link('marketplace/modification/details', 'user_token=' . $this->session->data['user_token'], true));
 
 		$data['modifications'] = array();
@@ -1254,43 +1342,22 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 		$compatibility_state = $this->readModificationCompatibilityState();
 		$compatibility_map = isset($compatibility_state['modifications']) && is_array($compatibility_state['modifications']) ? $compatibility_state['modifications'] : array();
 
-		if ($compatibility_filter !== '') {
-			$all_results = $this->model_setting_modification->getModifications(array('sort' => $sort, 'order' => $order));
-			$filtered_results = array();
-			foreach ($all_results as $candidate) {
-				$id = (string)$candidate['modification_id'];
-				$item = isset($compatibility_map[$id]) && is_array($compatibility_map[$id]) ? $compatibility_map[$id] : array();
-				$state = !empty($candidate['status']) && isset($item['state']) ? (string)$item['state'] : (!empty($candidate['status']) ? 'unchecked' : 'disabled');
-				$match = false;
-				if ($compatibility_filter === 'active') { $match = !empty($candidate['status']); }
-				elseif ($compatibility_filter === 'issues') { $match = !empty($candidate['status']) && ($state === 'warning' || $state === 'error'); }
-				else { $match = !empty($candidate['status']) && $state === $compatibility_filter; }
-				if ($match) { $filtered_results[] = $candidate; }
-			}
-			$modification_total = count($filtered_results);
-			$max_page = max(1, (int)ceil($modification_total / $limit));
-			if ($page > $max_page) { $page = $max_page; }
-			$results = array_slice($filtered_results, ($page - 1) * $limit, $limit);
-		} elseif ($sort === 'compatibility') {
-			$all_results = $this->model_setting_modification->getModifications(array('sort' => 'name', 'order' => 'ASC'));
-			$stateRank = array('error'=>0, 'warning'=>1, 'unchecked'=>2, 'disabled'=>3, 'ok'=>4);
-			usort($all_results, function($a, $b) use ($compatibility_map, $stateRank) {
-				$ia = isset($compatibility_map[(string)$a['modification_id']]) && is_array($compatibility_map[(string)$a['modification_id']]) ? $compatibility_map[(string)$a['modification_id']] : array();
-				$ib = isset($compatibility_map[(string)$b['modification_id']]) && is_array($compatibility_map[(string)$b['modification_id']]) ? $compatibility_map[(string)$b['modification_id']] : array();
-				$sa = !empty($a['status']) ? (string)($ia['state'] ?? 'unchecked') : 'disabled';
-				$sb = !empty($b['status']) ? (string)($ib['state'] ?? 'unchecked') : 'disabled';
-				$ra = $stateRank[$sa] ?? 9; $rb = $stateRank[$sb] ?? 9;
-				if ($ra === $rb) return strcasecmp((string)$a['name'], (string)$b['name']);
-				return $ra <=> $rb;
-			});
-			if (strtoupper((string)$order) === 'DESC') $all_results = array_reverse($all_results);
+		if ($compatibility_filter !== '' || $sort === 'compatibility') {
+			$all_results = $this->model_setting_modification->getModifications(array(
+				'sort' => $sort === 'compatibility' ? 'name' : $sort,
+				'order' => $order,
+				'filter_search' => $filter_search
+			));
+			$all_results = self::selectCompatibilityRows($all_results, $compatibility_map, $compatibility_filter, $sort, $order);
 			$modification_total = count($all_results);
-			$max_page = max(1, (int)ceil($modification_total / $limit));
-			if ($page > $max_page) $page = $max_page;
+			$page = min($page, max(1, (int)ceil($modification_total / $limit)));
 			$results = array_slice($all_results, ($page - 1) * $limit, $limit);
 		} else {
-			$filter_data = array('sort' => $sort, 'order' => $order, 'start' => ($page - 1) * $limit, 'limit' => $limit);
-			$modification_total = $this->model_setting_modification->getTotalModifications();
+			$filter_data = array('sort' => $sort, 'order' => $order, 'filter_search' => $filter_search);
+			$modification_total = $this->model_setting_modification->getTotalModifications($filter_data);
+			$page = min($page, max(1, (int)ceil($modification_total / $limit)));
+			$filter_data['start'] = ($page - 1) * $limit;
+			$filter_data['limit'] = $limit;
 			$results = $this->model_setting_modification->getModifications($filter_data);
 		}
 
@@ -1302,8 +1369,10 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 			$source_type = isset($source_item['source']) ? (string)$source_item['source'] : 'database';
 			if ($source_type !== 'system' && $source_type !== 'core') { continue; }
 			$source_state = isset($source_item['state']) ? (string)$source_item['state'] : 'unchecked';
-			$source_matches = $compatibility_filter === '' || $compatibility_filter === 'active' || $compatibility_filter === $source_state || ($compatibility_filter === 'issues' && ($source_state === 'error' || $source_state === 'warning'));
-			if (!$source_matches) { continue; }
+			if (!self::matchesCompatibilityFilter($source_item, $compatibility_filter)) { continue; }
+			if ($filter_search !== '' && mb_stripos(implode(' ', array(
+				$source_item['name'] ?? '', $source_item['code'] ?? '', $source_item['source_file'] ?? ''
+			)), $filter_search, 0, 'UTF-8') === false) { continue; }
 			$data['filesystem_modifications'][] = array(
 				'name' => (string)($source_item['name'] ?? ''),
 				'path' => (string)($source_item['source_file'] ?? ''),
@@ -1331,19 +1400,24 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 		$data['compatibility_core_build'] = isset($compatibility_state['core_build']) ? (string)$compatibility_state['core_build'] : '';
 		$data['compatibility_package_build'] = isset($compatibility_state['package_build']) ? (string)$compatibility_state['package_build'] : '';
 		$data['compatibility_filter'] = $compatibility_filter;
-		$filter_base = 'user_token=' . $this->session->data['user_token'];
+		$data['filter_search'] = $filter_search;
+		$data['search_sort'] = $sort;
+		$data['search_order'] = $order;
+		$data['entry_search'] = $this->language->get('entry_search');
+		$data['button_search'] = $this->language->get('button_search');
+		// Filter navigation always starts at page one. Search and sorting remain
+		// independent; selecting the active card explicitly clears both filters.
+		$filter_base = 'user_token=' . $this->session->data['user_token'] . '&sort=' . rawurlencode($sort) . '&order=' . rawurlencode($order);
+		$data['clear_search'] = $this->url->link('marketplace/modification', $filter_base . ($compatibility_filter !== '' ? '&compatibility_filter=' . rawurlencode($compatibility_filter) : ''), true);
 		$data['filter_all'] = $this->url->link('marketplace/modification', $filter_base, true);
-		$data['filter_active'] = $this->url->link('marketplace/modification', $filter_base . '&compatibility_filter=active', true);
-		$data['filter_ok'] = $this->url->link('marketplace/modification', $filter_base . '&compatibility_filter=ok', true);
-		$data['filter_warning'] = $this->url->link('marketplace/modification', $filter_base . '&compatibility_filter=warning', true);
-		$data['filter_error'] = $this->url->link('marketplace/modification', $filter_base . '&compatibility_filter=error', true);
-		$data['filter_issues'] = $this->url->link('marketplace/modification', $filter_base . '&compatibility_filter=issues', true);
+		foreach (array('active', 'ok', 'warning', 'error', 'skipped', 'issues') as $filter) {
+			$data['filter_' . $filter] = $compatibility_filter === $filter
+				? $data['filter_all']
+				: $this->url->link('marketplace/modification', $filter_base . '&compatibility_filter=' . $filter . $search_url, true);
+		}
 
 		foreach ($results as $result) {
 			$compatibility_item = isset($compatibility_map[(string)$result['modification_id']]) && is_array($compatibility_map[(string)$result['modification_id']]) ? $compatibility_map[(string)$result['modification_id']] : array();
-			$compatibility_label = '';
-			$compatibility_class = '';
-			$compatibility_title = '';
 			$compatibility_state_name = 'unchecked';
 			if (!$result['status']) {
 				$compatibility_label = $this->language->get('text_not_active');
@@ -1359,7 +1433,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 			} elseif (isset($compatibility_item['state']) && $compatibility_item['state'] === 'warning') {
 				$compatibility_label = $this->language->get('text_applied_skips');
 				$compatibility_class = 'label-warning';
-				$compatibility_title = sprintf($this->language->get('text_compatible_skips_title'), (int)($compatibility_item['warning_issues_count'] ?? 0));
+				$compatibility_title = sprintf($this->language->get('text_compatible_skips_title'), (int)($compatibility_item['skipped_operations'] ?? 0));
 				$compatibility_state_name = 'warning';
 			} elseif (isset($compatibility_item['state']) && $compatibility_item['state'] === 'ok') {
 				$compatibility_label = $this->language->get('text_applied');
@@ -1404,10 +1478,10 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 				'status'          => $result['status'] ? $this->language->get('text_enabled') : $this->language->get('text_disabled'),
 				'date_added'      => date($this->language->get('date_format_short'), strtotime($result['date_added'])),
 				'link'            => $result['link'],
-                'edit'            => $this->url->link('marketplace/modification/edit', 'user_token=' . $this->session->data['user_token'] . '&modification_id=' . $result['modification_id'], true),
+                'edit'            => $this->url->link('marketplace/modification/edit', 'user_token=' . $this->session->data['user_token'] . '&modification_id=' . $result['modification_id'] . $url, true),
                 'download'        => $this->url->link('marketplace/modification/download', 'user_token=' . $this->session->data['user_token'] . '&modification_id=' . $result['modification_id'], true),
-                'enable'          => $this->url->link('marketplace/modification/enable', 'user_token=' . $this->session->data['user_token'] . '&modification_id=' . $result['modification_id'], true),
-				'disable'         => $this->url->link('marketplace/modification/disable', 'user_token=' . $this->session->data['user_token'] . '&modification_id=' . $result['modification_id'], true),
+                'enable'          => $this->url->link('marketplace/modification/enable', 'user_token=' . $this->session->data['user_token'] . '&modification_id=' . $result['modification_id'] . $url, true),
+				'disable'         => $this->url->link('marketplace/modification/disable', 'user_token=' . $this->session->data['user_token'] . '&modification_id=' . $result['modification_id'] . $url, true),
 				'enabled'         => $result['status']
 			);
 		}
@@ -1442,9 +1516,10 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 			$url .= '&order=ASC';
 		}
 
-		if (isset($this->request->get['page'])) {
-			$url .= '&page=' . $this->request->get['page'];
+		if ($compatibility_filter !== '') {
+			$url .= '&compatibility_filter=' . rawurlencode($compatibility_filter);
 		}
+		$url .= $search_url;
 
 		$data['sort_name'] = $this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . '&sort=name' . $url, true);
 		$data['sort_author'] = $this->url->link('marketplace/modification', 'user_token=' . $this->session->data['user_token'] . '&sort=author' . $url, true);
@@ -1465,6 +1540,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
 		if ($compatibility_filter !== '') {
 			$url .= '&compatibility_filter=' . rawurlencode($compatibility_filter);
 		}
+		$url .= $search_url;
 
 		$pagination = new Pagination();
 		$pagination->total = $modification_total;
@@ -1570,7 +1646,7 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
             $data['success'] = '';
         }
 
-        $url = '';
+        $url = $this->listQuery();
 
         if (!isset($this->request->get['modification_id'])) {
             $data['action'] = $this->url->link('marketplace/modification/add', 'user_token=' . $this->session->data['user_token'] . $url, true);
@@ -1608,9 +1684,9 @@ $file = DIR_UPLOAD . $this->request->post['path'] . '/install.xml';
         }
 
         if (isset($this->request->post['xml'])) {
-            $data['xml'] = htmlentities(ltrim($this->request->post['xml'], "﻿"));
+            $data['xml'] = htmlentities(ltrim($this->request->post['xml'], "\u{FEFF}"));
         } elseif (isset($modification)) {
-            $data['xml'] = htmlentities(ltrim($modification['xml'], "﻿"));
+            $data['xml'] = htmlentities(ltrim($modification['xml'], "\u{FEFF}"));
         }
 
         $data['header'] = $this->load->controller('common/header');

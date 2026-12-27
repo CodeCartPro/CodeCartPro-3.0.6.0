@@ -1,5 +1,5 @@
 {{ header }}{{ column_left }}
-<div id="content">
+<div id="content" class="ccp-notifications">
   <div class="page-header"><div class="container-fluid">
     <div class="pull-right">{% if can_modify %}<button type="button" id="button-read-all" class="btn btn-primary" data-toggle="tooltip" title="{{ text_read_all }}"><i class="fa fa-check-square-o"></i></button>{% endif %}</div>
     <h1>{{ heading_title }}</h1>
@@ -30,7 +30,7 @@
               <div class="text-muted">{{ item.message|e('html') }}</div>
               <div class="ccp-notification-meta"><span><i class="fa fa-clock-o"></i> {{ item.date_modified|e('html') }}</span>{% if item.route %}<a href="index.php?route={{ item.route|url_encode }}&amp;user_token={{ user_token|url_encode }}"><i class="fa fa-external-link"></i> {{ item.route|e('html') }}</a>{% endif %}<span>{% if item.status == 'unread' %}{{ text_status_unread }}{% elseif item.status == 'read' %}{{ text_status_read }}{% elseif item.status == 'resolved' %}{{ text_status_resolved }}{% else %}{{ text_status_dismissed }}{% endif %}</span></div>
             </div>
-            {% if can_modify and item.status != 'dismissed' %}<div class="ccp-notification-card-actions">
+            {% if can_modify and item.status not in ['dismissed', 'archived'] %}<div class="ccp-notification-card-actions">
               {% if item.status == 'unread' %}<button type="button" class="btn btn-primary btn-read" data-id="{{ item.notification_id }}" title="{{ text_read }}"><i class="fa fa-check"></i></button>{% endif %}
               <button type="button" class="btn btn-danger btn-delete" data-id="{{ item.notification_id }}" title="{{ text_delete }}"><i class="fa fa-trash-o"></i></button>
             </div>{% endif %}
@@ -50,18 +50,21 @@
 </div>
 <script>
 (function($){
+  function actionMessage(result) {
+    return result && typeof result.error === 'string' && result.error.trim() && result.error !== 'JSON_ENCODING_FAILED'
+      ? result.error : '{{ error_network|escape('js') }}';
+  }
   function request(action, data, button) {
     if (button) { button.prop('disabled', true); }
     $.ajax({
       url: action, type: 'POST', dataType: 'json', data: data || {},
       success: function(result) {
-        if (result && result.success === true) { window.location.reload(); return; }
-        alert((result && result.error) || '{{ error_action|escape('js') }}');
+        if (result && result.success === true && !result.error) { window.location.reload(); return; }
+        alert(actionMessage(result));
       },
       error: function(xhr) {
-        var message = '{{ error_network|escape('js') }}';
-        if (xhr.responseJSON && xhr.responseJSON.error) { message = xhr.responseJSON.error; }
-        else if (xhr.status === 401 || (xhr.responseText && /(?:id=[\"']input-username[\"']|route=common\/login|name=[\"']username[\"'])/i.test(xhr.responseText))) { message = '{{ error_session|escape('js') }}'; }
+        var message = actionMessage(xhr.responseJSON);
+        if (xhr.status === 401 || (xhr.responseText && /(?:id=[\"']input-username[\"']|route=common\/login|name=[\"']username[\"'])/i.test(xhr.responseText))) { message = '{{ error_session|escape('js') }}'; }
         alert(message);
       },
       complete: function(){ if (button) { button.prop('disabled', false); } }

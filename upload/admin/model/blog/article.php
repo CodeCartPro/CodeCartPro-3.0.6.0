@@ -7,6 +7,8 @@ class ModelBlogArticle extends Model {
 		$this->db->query("INSERT INTO " . DB_PREFIX . "article SET date_available = '1970-01-01', status = '" . (int)$data['status'] . "', noindex = '" . (int)$data['noindex'] . "', sort_order = '" . (int)$data['sort_order'] . "', date_added = NOW(), date_modified = NOW()");
 
 		$article_id = $this->db->getLastId();
+		require_once(DIR_SYSTEM . 'library/codecart/schema_types.php');
+		CodeCartSchemaTypes::save($this->db, 'article', $article_id, isset($data['schema_type']) ? $data['schema_type'] : 'auto');
 
 		if (isset($data['image'])) {
 			$this->db->query("UPDATE " . DB_PREFIX . "article SET image = '" . $this->db->escape($data['image']) . "' WHERE article_id = '" . (int)$article_id . "'");
@@ -94,11 +96,16 @@ class ModelBlogArticle extends Model {
 		}
 
 		$this->cache->delete('article');
+		\CodeCart\Core\RelationLayer::invalidateMixedCache($this->registry,'editorial');
 
 		return $article_id;
 	}
 
 	public function editArticle($article_id, $data) {
+        $relationEnabled=(bool)$this->config->get('codecart_relation_status');
+        $scopeBefore=$relationEnabled?$this->relationScopeFingerprint((int)$article_id):null;
+		require_once(DIR_SYSTEM . 'library/codecart/schema_types.php');
+		CodeCartSchemaTypes::save($this->db, 'article', $article_id, isset($data['schema_type']) ? $data['schema_type'] : 'auto');
 
 		$this->db->query("UPDATE " . DB_PREFIX . "article SET status = '" . (int)$data['status'] . "', noindex = '" . (int)$data['noindex'] . "', sort_order = '" . (int)$data['sort_order'] . "', date_modified = NOW() WHERE article_id = '" . (int)$article_id . "'");
 
@@ -175,7 +182,7 @@ class ModelBlogArticle extends Model {
 		
 		// SEO URL
 		$this->db->query("DELETE FROM " . DB_PREFIX . "seo_url WHERE query = 'article_id=" . (int)$article_id . "'");
-		try { (new \CodeCart\Core\RelationLayer($this->registry))->purgeEntity('article', (int)$article_id); } catch (\Throwable $e) {}
+		try { (new \CodeCart\Core\RelationLayer($this->registry))->purgeEntity('article', (int)$article_id); } catch (\Throwable $e) { $this->log->write('Relation purge article: ' . $e->getMessage()); }
 		
 		if (isset($data['article_seo_url'])) {
 			foreach ($data['article_seo_url']as $store_id => $language) {
@@ -196,6 +203,16 @@ class ModelBlogArticle extends Model {
 		}
 		
 		$this->cache->delete('article');
+		if ($relationEnabled) {
+            $scopeAfter=$this->relationScopeFingerprint((int)$article_id);
+            if ($scopeBefore===null || $scopeAfter===null || $scopeBefore!==$scopeAfter) {
+                \CodeCart\Core\RelationLayer::invalidateMixedCache($this->registry,'editorial');
+            } else {
+                \CodeCart\Core\RelationLayer::invalidateEntityCache($this->registry,'article',(int)$article_id);
+            }
+        } else {
+            \CodeCart\Core\RelationLayer::invalidateMixedCache($this->registry,'editorial');
+        }
 
 		if($this->config->get('config_seo_pro')){		
 		$this->cache->delete('seopro');
@@ -203,10 +220,39 @@ class ModelBlogArticle extends Model {
 
 	}
 	
+	/** Structural/editorial changes may introduce new explicit links and
+     * need domain invalidation. Text-only edits affect existing dependencies.
+     */
+    private function relationScopeFingerprint(int $id): ?string {
+        try {
+            $parts=array();
+            $tables=array('article'=>'status,noindex,date_available','article_to_store'=>'store_id','article_to_blog_category'=>'blog_category_id','article_related'=>'related_id','article_related_product'=>'product_id','article_related_wb'=>'category_id','article_related_mn'=>'manufacturer_id','product_related_article'=>'product_id');
+            foreach ($tables as $table=>$columns) {
+                $parts[$table]=$this->db->query("SELECT ".$columns." FROM ".DB_PREFIX.$table." WHERE article_id=".$id." ORDER BY ".$columns)->rows;
+            }
+            return hash('sha256',serialize($parts));
+        } catch (\Throwable $e) { return null; }
+    }
+
+    public function editArticleFlag($article_id, $field, $value) {
+		// Field identifiers are fixed; no user input is interpolated into SQL identifiers.
+		if (!in_array($field, array('status', 'noindex'), true)) {
+			throw new \InvalidArgumentException('Invalid article field.');
+		}
+		$this->db->query("UPDATE `" . DB_PREFIX . "article` SET `" . $field . "` = '" . (int)(bool)$value . "', date_modified = NOW() WHERE article_id = '" . (int)$article_id . "'");
+		$this->cache->delete('article');
+		if (!(bool)$value) { \CodeCart\Core\RelationLayer::invalidateEntityCache($this->registry,'article',(int)$article_id); }
+        else { \CodeCart\Core\RelationLayer::invalidateMixedCache($this->registry,'editorial'); }
+		if ($this->config->get('config_seo_pro')) {
+			$this->cache->delete('seopro');
+		}
+	}
+
 	public function editArticleStatus($article_id, $status) {
         $this->db->query("UPDATE " . DB_PREFIX . "article SET status = '" . (int)$status . "', date_modified = NOW() WHERE article_id = '" . (int)$article_id . "'");
         
 		$this->cache->delete('article');
+		\CodeCart\Core\RelationLayer::invalidateMixedCache($this->registry,'editorial');
 		
 		return $article_id;
     }
@@ -222,6 +268,8 @@ class ModelBlogArticle extends Model {
 			$data['status'] = '0';
 			$data['noindex'] = '0';
 
+			require_once(DIR_SYSTEM . 'library/codecart/schema_types.php');
+			$data['schema_type'] = CodeCartSchemaTypes::get($this->db, 'article', $article_id);
 			$data['article_description'] = $this->getArticleDescriptions($article_id);
 			$data['article_image'] = $this->getArticleImages($article_id);
 			$data['article_related'] = $this->getArticleRelated($article_id);
@@ -236,6 +284,8 @@ class ModelBlogArticle extends Model {
 	}
 
 	public function deleteArticle($article_id) {
+		require_once(DIR_SYSTEM . 'library/codecart/schema_types.php');
+		CodeCartSchemaTypes::delete($this->db, 'article', $article_id);
 
 		$this->db->query("DELETE FROM " . DB_PREFIX . "article WHERE article_id = '" . (int)$article_id . "'");
 		$this->db->query("DELETE FROM " . DB_PREFIX . "article_description WHERE article_id = '" . (int)$article_id . "'");
@@ -251,27 +301,51 @@ class ModelBlogArticle extends Model {
 		$this->db->query("DELETE FROM " . DB_PREFIX . "seo_url WHERE query = 'article_id=" . (int)$article_id . "'");
 
 		$this->cache->delete('article');
+		\CodeCart\Core\RelationLayer::invalidateMixedCache($this->registry,'editorial');
 
 	}
 
 	public function getArticle($article_id) {
-		$query = $this->db->query("SELECT DISTINCT * FROM " . DB_PREFIX . "article p LEFT JOIN " . DB_PREFIX . "article_description pd ON (p.article_id = pd.article_id) WHERE p.article_id = '" . (int)$article_id . "' AND pd.language_id = '" . (int)$this->config->get('config_language_id') . "'");
+		$rows = $this->getArticlesByIds(array((int)$article_id));
 
-		return $query->row;
+		return isset($rows[(int)$article_id]) ? $rows[(int)$article_id] : array();
+	}
+
+	/**
+	 * getArticle() rows for several ids in one query, keyed by id.
+	 */
+	public function getArticlesByIds(array $article_ids) {
+		$ids = array_values(array_unique(array_filter(array_map('intval', $article_ids))));
+		if (!$ids) {
+			return array();
+		}
+
+		$query = $this->db->query("SELECT DISTINCT * FROM " . DB_PREFIX . "article p LEFT JOIN " . DB_PREFIX . "article_description pd ON (p.article_id = pd.article_id) WHERE p.article_id IN (" . implode(',', $ids) . ") AND pd.language_id = '" . (int)$this->config->get('config_language_id') . "'");
+
+		$rows = array();
+		foreach ($query->rows as $row) {
+			$rows[(int)$row['article_id']] = $row;
+		}
+
+		return $rows;
 	}
 
 	public function getArticles($data = array()) {
 		$sql = "SELECT * FROM " . DB_PREFIX . "article p LEFT JOIN " . DB_PREFIX . "article_description pd ON (p.article_id = pd.article_id) WHERE pd.language_id = '" . (int)$this->config->get('config_language_id') . "'";
 
+        if (!empty($data['filter_category_id'])) {
+            $sql .= " AND EXISTS (SELECT 1 FROM " . DB_PREFIX . "article_to_blog_category ac WHERE ac.article_id = p.article_id AND ac.blog_category_id = '" . (int)$data['filter_category_id'] . "')";
+        }
+
 		if (!empty($data['filter_name'])) {
 			$sql .= " AND pd.name LIKE '" . $this->db->escape($data['filter_name']) . "%'";
 		}
 
-		if (isset($data['filter_status']) && !is_null($data['filter_status'])) {
+		if (isset($data['filter_status'])) {
 			$sql .= " AND p.status = '" . (int)$data['filter_status'] . "'";
 		}
 		
-		if (isset($data['filter_noindex']) && !is_null($data['filter_noindex'])) {
+		if (isset($data['filter_noindex'])) {
 			$sql .= " AND p.noindex = '" . (int)$data['filter_noindex'] . "'";
 		}
 
@@ -282,7 +356,8 @@ class ModelBlogArticle extends Model {
 			'p.status',
 			'p.noindex',
 			'p.sort_order',
-			'p.date_added'
+			'p.date_added',
+			'p.viewed'
 		);
 
 		if (isset($data['sort']) && in_array($data['sort'], $sort_data)) {
@@ -440,15 +515,19 @@ class ModelBlogArticle extends Model {
 
 		$sql .= " WHERE pd.language_id = '" . (int)$this->config->get('config_language_id') . "'";
 
+        if (!empty($data['filter_category_id'])) {
+            $sql .= " AND EXISTS (SELECT 1 FROM " . DB_PREFIX . "article_to_blog_category ac WHERE ac.article_id = p.article_id AND ac.blog_category_id = '" . (int)$data['filter_category_id'] . "')";
+        }
+
 		if (!empty($data['filter_name'])) {
 			$sql .= " AND pd.name LIKE '" . $this->db->escape($data['filter_name']) . "%'";
 		}
 
-		if (isset($data['filter_status']) && !is_null($data['filter_status'])) {
+		if (isset($data['filter_status'])) {
 			$sql .= " AND p.status = '" . (int)$data['filter_status'] . "'";
 		}
 		
-		if (isset($data['filter_noindex']) && $data['filter_noindex'] !== null) {
+		if (isset($data['filter_noindex'])) {
 			$sql .= " AND p.noindex = '" . (int)$data['filter_noindex'] . "'";
 		}
 

@@ -1,4 +1,85 @@
 <?php
+$_['text_mail_audit_repair'] = 'Create / repair audit table';
+$_['text_mail_audit_repair_help'] = 'Create the Mail Audit table or add missing audit columns without deleting history.';
+$_['text_mail_audit_repair_confirm'] = 'Create or repair the Mail Audit table? Existing history will be preserved.';
+// Mail Audit and DNS diagnostics
+$_['mail_error_audit_schema_outdated'] = 'Mail Audit storage is missing or outdated. Use the Repair audit table button below.';
+$_['mail_error_audit_summary_unavailable'] = 'Mail history loaded, but statistics could not be calculated.';
+$_['mail_error_audit_db_code'] = 'Database error code';
+$_['text_mail_audit_last30'] = 'Last 30 days';
+$_['text_mail_audit_source_counts'] = 'By source (accepted / failed / blocked)';
+$_['text_mail_audit_attempts'] = 'attempts';
+$_['text_mail_audit_records'] = 'records';
+$_['mail_source_contact'] = 'Contact form';
+$_['mail_source_customer_register'] = 'Customer registration';
+$_['mail_source_customer_register_alert'] = 'New customer alert';
+$_['mail_source_customer_forgotten'] = 'Password reset email';
+$_['mail_source_account_forgotten'] = 'Password recovery form';
+$_['mail_source_account_register'] = 'Customer registration';
+$_['mail_source_affiliate_register'] = 'Affiliate registration';
+$_['mail_source_account_return'] = 'Product return';
+$_['mail_source_checkout_register'] = 'Checkout registration';
+$_['mail_source_product_review'] = 'Product review';
+$_['mail_source_blog_review'] = 'Article review';
+$_['mail_source_stock_notify'] = 'Back-in-stock request';
+$_['mail_source_account_voucher'] = 'Gift voucher form';
+$_['mail_source_mail_audit_test'] = 'Mail test';
+$_['mail_source_mail_campaign'] = 'Mail campaign';
+$_['mail_source_order'] = 'Order notification';
+$_['mail_source_order_alert'] = 'Order alert';
+$_['mail_source_system'] = 'System notification';
+$_['mail_source_mail'] = 'Other email';
+$_['mail_reason_rate_limit'] = 'Too many requests';
+$_['mail_reason_captcha'] = 'CAPTCHA failed';
+$_['mail_reason_transport_false'] = 'Transport rejected send';
+$_['mail_dns_found'] = 'found';
+$_['mail_dns_missing'] = 'missing';
+$_['mail_dns_revoked'] = 'revoked key';
+$_['mail_dns_unavailable'] = 'lookup unavailable';
+$_['mail_dns_delegated'] = 'CNAME delegation';
+$_['mail_error_forbidden'] = 'Access denied';
+$_['mail_error_invalid_engine'] = 'Unsupported mail transport';
+$_['mail_error_invalid_sender'] = 'Store email is invalid';
+$_['mail_error_smtp_not_configured'] = 'SMTP settings are missing';
+$_['mail_error_rate_limited'] = 'Please retry after 20 seconds';
+$_['mail_error_transport_failed'] = 'Email transport failed; inspect error log';
+$_['mail_error_dns_unavailable'] = 'DNS lookup unavailable';
+$_['mail_error_invalid_selector'] = 'Invalid DKIM selector';
+$_['mail_error_audit_storage_unavailable'] = 'Mail Audit storage unavailable';
+$_['text_mail_audit_store'] = 'Store ID';
+$_['text_mail_test_mail'] = 'Test PHP Mail';
+$_['text_mail_test_smtp'] = 'Test SMTP';
+$_['text_mail_test_ok'] = 'Mail transport accepted the test to';
+$_['text_mail_test_failed'] = 'Mail test failed';
+$_['text_mail_audit_title'] = 'Mail Audit';
+$_['entry_mail_audit_status'] = 'Record outgoing mail';
+$_['help_mail_audit'] = 'Off by default. Stores recipient, sender, subject, source, IP and transport result for 30 days. Does not store message content. PHP scripts using mail() directly bypass the OpenCart audit.';
+$_['entry_mail_dkim_selector'] = 'DKIM selectors';
+$_['text_mail_dns_check'] = 'Check DNS';
+$_['help_mail_dkim'] = 'Check up to five selectors separated by commas (for example default, mail, selector1). Obtain actual names from DNS or the s= field in a received DKIM-Signature header. The check uses the store sender domain; DNS records alone do not prove mail is signed.';
+$_['text_mail_audit_empty'] = 'No records';
+$_['text_mail_audit_load_error'] = 'Unable to load mail log.';
+$_['text_mail_audit_confirm'] = 'Permanently delete all mail audit records?';
+$_['text_mail_dns_warning'] = 'DNS records are not proof that outgoing messages are signed or delivered.';
+$_['text_mail_audit_search'] = 'Search sender or recipient';
+$_['text_mail_audit_all'] = 'All statuses';
+$_['text_mail_audit_accepted'] = 'Accepted by transport';
+$_['text_mail_audit_failed'] = 'Failed';
+$_['text_mail_audit_blocked'] = 'Blocked form attempt';
+$_['text_mail_audit_refresh'] = 'Refresh';
+$_['text_mail_audit_clear'] = 'Clear audit';
+$_['text_mail_audit_date'] = 'Date';
+$_['text_mail_audit_from'] = 'From';
+$_['text_mail_audit_to'] = 'To';
+$_['text_mail_audit_subject'] = 'Subject';
+$_['text_mail_audit_source'] = 'Source / reason';
+$_['text_mail_audit_engine'] = 'Transport';
+$_['text_mail_audit_status_col'] = 'Status';
+$_['text_mail_audit_prev'] = 'Previous page';
+$_['text_mail_audit_next'] = 'Next page';
+$_['text_mail_audit_transport_notice'] = 'Accepted only means PHP Mail/SMTP accepted the message. It does not confirm inbox delivery. Third-party scripts invoking PHP mail() directly require server logs.';
+$_['text_mail_audit_show_password'] = 'Show or hide stored SMTP password';
+
 // *	@source		See SOURCE.txt for source and other copyright.
 // *	@license	GNU General Public License version 3; see LICENSE.txt
 
@@ -249,11 +330,11 @@ $_['entry_admin_surface_color'] = 'Workspace Background';
 $_['help_admin_accent_color'] = 'Primary buttons, active controls and focus accents in the administration area.';
 $_['help_admin_sidebar_color'] = 'Main administration navigation background.';
 $_['help_admin_surface_color'] = 'Neutral administration workspace background. Use a light color for best compatibility with legacy modules.';
-$_['entry_schema_status'] = 'Built-in JSON-LD Schema';
-$_['help_schema_status'] = 'Outputs WebSite/Organization, Product, BreadcrumbList, CollectionPage and BlogPosting. Disable only when another extension already outputs equivalent JSON-LD to avoid duplicates.';
+$_['entry_schema_status'] = 'Schema.org structured data (JSON-LD)';
+$_['help_schema_status'] = 'Enables or disables only CodeCart PRO built-in markup: OnlineStore, WebSite, Product/Offer, BreadcrumbList, CollectionPage, BlogPosting, and other page types. Does not affect SeoPro, SEO URLs, canonical, hreflang, sitemaps, indexing or markup generated by third-party extensions. Disable if another module or theme already produces equivalent structured data.';
 
 $_['text_storefront_appearance'] = 'Default storefront theme';
-$_['help_storefront_appearance'] = 'These colors apply only to the bundled default theme. Third-party themes such as UniShop2 are not recolored.';
+$_['help_storefront_appearance'] = 'These colors apply only to the bundled default theme.';
 $_['entry_storefront_accent_color'] = 'Storefront accent color';
 $_['entry_storefront_accent_hover'] = 'Storefront hover color';
 $_['help_storefront_accent_color'] = 'Primary accent for buttons, links and bundled default-theme UI.';
@@ -266,6 +347,10 @@ $_['entry_storefront_buy_button_hover'] = 'Buy button hover color';
 $_['entry_storefront_buy_button_text_color'] = 'Buy button text color';
 $_['entry_storefront_text_color'] = 'Main text color';
 $_['entry_storefront_heading_color'] = 'H1–H6 heading color';
+$_['entry_h1_color'] = 'H1 color in light mode';
+$_['entry_h1_dark_color'] = 'H1 color in dark mode';
+$_['help_h1_color'] = 'Leave blank to use the storefront accent color for page titles.';
+$_['help_h1_dark_color'] = 'Leave blank to use the default dark-mode heading color.';
 $_['entry_storefront_background_color'] = 'Page background';
 $_['entry_storefront_surface_color'] = 'Panel and surface background';
 $_['entry_storefront_border_color'] = 'Border color';
@@ -366,7 +451,7 @@ $_['help_digital_checkout_email'] = 'E-Mail is always required for digital order
 $_['entry_checkout_field_address_1'] = 'Address line 1';
 $_['entry_checkout_field_city'] = 'City';
 
-// CodeCart PRO RC63: quick checkout and flexible fields
+// CodeCart PRO quick checkout and flexible fields
 $_['entry_quick_checkout_status'] = 'Quick checkout';
 $_['help_quick_checkout_status'] = 'Combines cart and guest checkout on one compact page. Legacy checkout remains available as a compatibility fallback.';
 $_['entry_checkout_email_fallback'] = 'Fallback E-Mail';
@@ -406,7 +491,7 @@ $_['text_tax_display_net_gross'] = 'Price excl. VAT + secondary price incl. VAT'
 $_['entry_currency_trim_zeros'] = 'Hide .00 in storefront prices';
 $_['help_currency_trim_zeros'] = 'When enabled, prices with a zero fractional part are shown without trailing zeros (100 instead of 100.00). Values such as 100.50 keep their decimals. Calculations and stored precision are unchanged.';
 
-// CodeCart PRO RC86: separate admin submenu appearance.
+// CodeCart PRO separate admin submenu appearance.
 $_['entry_admin_submenu_color'] = 'Submenu Color';
 $_['help_admin_submenu_color'] = 'Background of nested sidebar menu items, configurable independently from the main sidebar.';
 
@@ -504,3 +589,48 @@ $_['error_ftp_username'] = 'Enter the FTP username.';
 $_['error_ftp_password'] = 'Enter the FTP password.';
 $_['error_error_filename'] = 'Enter the error log filename.';
 $_['error_malformed_filename'] = 'Invalid filename.';
+$_['entry_codecart_quick_price_edit'] = 'Quick product editing';
+$_['help_codecart_quick_price_edit'] = 'Enable quick editing of base price and stock quantity, plus storefront visibility and search indexing switches in Catalog > Products. Requires product modify permission. Special prices are unaffected.';
+
+// Optional storefront Workbox static caching (independent of OpenCart server cache).
+$_['entry_codecart_workbox'] = 'Workbox caching';
+$_['help_codecart_workbox'] = 'Optional caching of public, revisioned CSS/JavaScript, fonts and images only. Prices, stock, cart, checkout, accounts and HTML are never cached. OFF by default. Requires HTTPS, a complete production archive with local Workbox libraries and no competing root Service Worker. Commerce data remains server-owned; IndexedDB does not duplicate it.';
+$_['text_codecart_workbox_library_missing'] = 'Local Workbox libraries are missing. You can save the setting, but browser caching cannot start until the complete production package is installed.';
+
+// Installable storefront progressive web app (separate from Workbox caching).
+$_['entry_codecart_pwa'] = 'Install store as app (PWA)';
+$_['help_codecart_pwa'] = 'Enables a web app manifest and store icons for installing on Android, iPhone, Windows and macOS. HTTPS is required. Independent of Workbox caching: prices, stock and checkout remain server-controlled and online. OFF by default.';
+
+$_['entry_codecart_pwa_prompt_days'] = 'Show install suggestion again after (days)';
+$_['help_codecart_pwa_prompt_days'] = 'How many days to wait after a dismissal before showing the install banner again. Default: 7 days. Disabled when PWA is off.';
+
+$_['entry_codecart_pwa_icon'] = 'PWA app icon';
+$_['help_codecart_pwa_icon'] = 'Separate installed-app icon: square PNG or WebP, ideally 512×512 px. If absent or invalid, the store favicon is used. The 192×192 and 512×512 icons are generated automatically.';
+
+$_['entry_codecart_admin_motion'] = 'Admin interface motion';
+$_['text_codecart_motion_balanced'] = 'Balanced — enabled';
+$_['text_codecart_motion_off'] = 'Disabled';
+$_['help_codecart_admin_motion'] = 'Lightweight button, menu and notification effects without extra libraries. The system reduced-motion setting is always respected.';
+
+$_['text_codecart_motion_on'] = 'Enable animations';
+
+$_['entry_codecart_checkout_route'] = 'Checkout controller route';
+$_['help_codecart_checkout_route'] = 'Leave empty for automatic compatible checkout selection. Use checkout/checkout to explicitly select the native route, or checkout/uni_checkout or extension/module/quick_checkout for an installed third-party controller.';
+$_['text_codecart_checkout_route_auto'] = 'Automatic selection';
+$_['error_codecart_checkout_route'] = 'Invalid checkout controller route. Use a checkout/... or extension/... route without URL parameters.';
+
+$_['entry_codecart_editor'] = 'Text editor';
+$_['text_codecart_editor_default'] = 'default';
+$_['help_codecart_editor'] = 'CKEditor 5 is optional. It can normalize existing HTML when edited. Unchanged descriptions retain their original source. External extensions that initialize Summernote directly may continue to use it.';
+$_['text_codecart_editor_missing'] = 'CKEditor local assets are not installed; Summernote will be used until they are available.';
+
+$_['entry_seo_pagination_mode'] = 'Non-existent pagination pages';
+$_['text_seo_pagination_404'] = '404 Not Found (recommended)';
+$_['text_seo_pagination_301'] = '301 to last existing page';
+$_['text_seo_pagination_legacy'] = 'Keep legacy response';
+$_['help_seo_pagination_mode'] = 'A valid empty first page remains available. Invalid page numbers are handled before fetching listing cards. Explicit page=1 is normalized to the first URL.';
+
+$_['text_home_meta_localized'] = 'Home SEO by language';
+$_['help_home_meta_localized'] = 'A blank field inherits the default language value.';
+
+$_['help_store_localized'] = 'An empty field in another language inherits the default language value.';

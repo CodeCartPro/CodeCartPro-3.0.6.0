@@ -14,10 +14,7 @@ class ControllerBlogLatest extends Controller {
         $disallow_params = array();
 
         if ($this->config->get('config_noindex_disallow_params')) {
-            $params = explode ("\r\n", $this->config->get('config_noindex_disallow_params'));
-            if(!empty($params)) {
-                $disallow_params = $params;
-            }
+            $disallow_params = explode("\r\n", $this->config->get('config_noindex_disallow_params'));
         }
 		
 		if (isset($this->request->get['sort'])) {
@@ -39,8 +36,10 @@ class ControllerBlogLatest extends Controller {
 			$order = 'DESC';
 		}
 		
-		if (isset($this->request->get['page'])) {
-			$page = max(1, (int)$this->request->get['page']);
+		$rawPage=$this->request->get['page']??null;
+        if ($rawPage!==null) { $this->request->get['page']=\CodeCart\Core\SeoPolicy::pageNumber($rawPage); }
+        if (isset($this->request->get['page'])) {
+			$page = \CodeCart\Core\SeoPolicy::pageNumber($this->request->get['page']);
 		} else { 
 			$page = 1;
 		}	
@@ -54,25 +53,14 @@ class ControllerBlogLatest extends Controller {
 			$limit = max(1, (int)$this->config->get('configblog_article_limit'));
 		}
 		
-		$configblog_html_h1 = $this->config->get('configblog_html_h1');
-		
-		if (!empty($configblog_html_h1)) {
-			$data['heading_title'] = $this->config->get('configblog_html_h1');
-		} else {
-			$data['heading_title'] = $this->language->get('heading_title');
-		}
-		
-		$configblog_meta_title = $this->config->get('configblog_meta_title');
-		
-		if (!empty($configblog_meta_title)) {
-			$this->document->setTitle($this->config->get('configblog_meta_title'));
-		} else {
-			$this->document->setTitle($this->language->get('heading_title'));
-		}
-		
+		require_once(DIR_SYSTEM . 'library/codecart/src/BlogLocaleSeo.php');
+		$blog_language_id = (int)$this->config->get('config_language_id');
+		$blog_name = \CodeCart\Core\BlogLocaleSeo::resolve($this->config, $blog_language_id, 'name', $this->language->get('heading_title'));
+		$data['heading_title'] = \CodeCart\Core\BlogLocaleSeo::resolve($this->config, $blog_language_id, 'html_h1', $this->language->get('heading_title'));
+		$this->document->setTitle(\CodeCart\Core\BlogLocaleSeo::resolve($this->config, $blog_language_id, 'meta_title', $this->language->get('heading_title')));
 		$this->document->addLink($this->url->link('blog/latest', $page > 1 ? 'page=' . (int)$page : ''), 'canonical');
-
-		$this->document->setDescription($this->config->get('configblog_meta_description'));
+		$blog_meta_description = \CodeCart\Core\BlogLocaleSeo::resolve($this->config, $blog_language_id, 'meta_description');
+		$this->document->setDescription($blog_meta_description);
 		$this->document->setKeywords($this->config->get('configblog_meta_keyword'));
 
 		$data['breadcrumbs'] = array();
@@ -82,14 +70,8 @@ class ControllerBlogLatest extends Controller {
 			'href' => $this->url->link('common/home')
 		);
 		
-		$configblog_name = $this->config->get('configblog_name');
-		
-		if (!empty($configblog_name)) {
-			$name = $this->config->get('configblog_name');
-		} else {
-			$name = $this->language->get('heading_title');
-		}
-		
+		$name = $blog_name;
+
 		$data['breadcrumbs'][] = array(
 			'text' => $name,
 			'href' => $this->url->link('blog/latest')
@@ -103,7 +85,7 @@ class ControllerBlogLatest extends Controller {
 				'@id' => $schema_url . '#collectionpage',
 				'url' => $schema_url,
 				'name' => (string)$name,
-				'description' => (string)$this->config->get('configblog_meta_description'),
+				'description' => $blog_meta_description,
 				'isPartOf' => array('@id' => rtrim((string)$schema_base, '/') . '/#website')
 			), 'blog-latest');
 
@@ -119,23 +101,6 @@ class ControllerBlogLatest extends Controller {
 			}
 		}
 
-		$url = '';
-
-		if (isset($this->request->get['sort'])) {
-			$url .= '&sort=' . $this->request->get['sort'];
-		}	
-
-		if (isset($this->request->get['order'])) {
-			$url .= '&order=' . $this->request->get['order'];
-		}
-
-		if (isset($this->request->get['page'])) {
-			$url .= '&page=' . $this->request->get['page'];
-		}	
-
-		if (isset($this->request->get['limit'])) {
-			$url .= '&limit=' . $this->request->get['limit'];
-		}
 
 		$data['text_refine'] = $this->language->get('text_refine');
 		$data['text_views'] = $this->language->get('text_views');
@@ -159,17 +124,22 @@ class ControllerBlogLatest extends Controller {
 		$data['button_continue'] = $this->language->get('button_continue');
 			
 		$data['configblog_review_status'] = $this->config->get('configblog_review_status');
+			$data['blog_show_date'] = $this->config->get('configblog_show_date') === null || (bool)$this->config->get('configblog_show_date');
+			$data['blog_show_reviews'] = $this->config->get('configblog_show_reviews') === null || (bool)$this->config->get('configblog_show_reviews');
+			$data['blog_show_views'] = $this->config->get('configblog_show_views') === null || (bool)$this->config->get('configblog_show_views');
 
 		$data['articles'] = array();
 			
-			$article_data = array(
+			$limit=max(1,min(10000,(int)$limit));
+        $article_data = array(
 				'sort'               => $sort,
 				'order'              => $order,
 				'start'              => ($page - 1) * $limit,
 				'limit'              => $limit
 			);
 					
-			$article_total = $this->model_blog_article->getTotalArticles($article_data); 
+			$article_total = $this->model_blog_article->getTotalArticles($article_data);
+        if ((new \CodeCart\Core\SeoPolicy($this->registry))->handlePagination('blog/latest',$rawPage,(int)$article_total,(int)$limit)) { return; } 
 			
 			$results = $this->model_blog_article->getArticles($article_data);
 			

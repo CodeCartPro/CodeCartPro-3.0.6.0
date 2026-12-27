@@ -131,9 +131,6 @@ class ControllerExtensionExtensionModule extends Controller {
 
 		$data['extensions'] = array();
 
-		// Create a new language container so we don't pollute the current one
-		$language = new Language($this->config->get('config_language'));
-		
 		// Compatibility code for old extension folders
 		$files = glob(DIR_APPLICATION . 'controller/extension/module/*.php');
 
@@ -168,15 +165,18 @@ class ControllerExtensionExtensionModule extends Controller {
 						$module_data[] = array(
 						'module_id' => $module['module_id'],
 						'name'      => $module['name'],
+						'status_enabled' => !empty($setting_info['status']),
 						'status'    => (isset($setting_info['status']) && $setting_info['status']) ? $this->language->get('text_enabled') : $this->language->get('text_disabled'),
 						'edit'      => $this->url->link('extension/module/' . $extension, 'user_token=' . $this->session->data['user_token'] . '&module_id=' . $module['module_id'], true),
 						'delete'    => $this->url->link('extension/extension/module/delete', 'user_token=' . $this->session->data['user_token'] . '&module_id=' . $module['module_id'], true)
 					);
 					}
+					$display_status = $this->model_setting_extension->getDisplayStatus('module', $extension);
 					$data['extensions'][] = array(
 					'code'      => $extension,
 					'name'      => $this->language->get('extension')->get('heading_title'),
-					'status'    => $this->config->get('module_' . $extension . '_status') ? $this->language->get('text_enabled') : $this->language->get('text_disabled'),
+					'status_enabled' => (bool)$display_status,
+					'status'    => $display_status ? $this->language->get('text_enabled') : $this->language->get('text_disabled'),
 					'module'    => $module_data,
 					'install'   => $this->url->link('extension/extension/module/install', 'user_token=' . $this->session->data['user_token'] . '&extension=' . $extension, true),
 					'uninstall' => $this->url->link('extension/extension/module/uninstall', 'user_token=' . $this->session->data['user_token'] . '&extension=' . $extension, true),
@@ -209,11 +209,11 @@ class ControllerExtensionExtensionModule extends Controller {
 		$upload_dates = $this->model_setting_extension->getUploadDates('module');
 		foreach ($data['extensions'] as &$extension_row) {
 			$installed_at = $extension_row['installed'] && isset($install_dates[$extension_row['code']]) ? $install_dates[$extension_row['code']] : '';
-			$uploaded_at = isset($upload_dates[$extension_row['code']]) ? $upload_dates[$extension_row['code']] : '';
-			$extension_row['date_uploaded'] = $uploaded_at;
-			$extension_row['date_uploaded_label'] = $uploaded_at !== '' ? substr($uploaded_at, 0, 16) : '';
 			$extension_row['date_installed'] = $installed_at;
 			$extension_row['date_installed_label'] = $installed_at !== '' ? date('Y-m-d H:i', strtotime($installed_at)) : '';
+			$uploaded_at = $extension_row['installed'] && isset($upload_dates[$extension_row['code']]) ? $upload_dates[$extension_row['code']] : '';
+			$extension_row['date_updated'] = $uploaded_at;
+			$extension_row['date_updated_label'] = $uploaded_at !== '' && strtotime($uploaded_at) !== false ? date('Y-m-d H:i', strtotime($uploaded_at)) : '';
 		}
 		unset($extension_row);
 
@@ -222,6 +222,8 @@ class ControllerExtensionExtensionModule extends Controller {
 		$data['column_installed'] = $sort_language->get('column_installed');
 		$data['column_install_date'] = $sort_language->get('column_install_date');
 		$data['column_upload_date'] = $sort_language->get('column_upload_date');
+		$data['column_update_date'] = $sort_language->get('column_update_date');
+		$data['text_update_date_help'] = $sort_language->get('text_update_date_help');
 		$data['text_installed'] = $sort_language->get('text_installed');
 		$data['text_not_installed'] = $sort_language->get('text_not_installed');
 		$data['text_date_unknown'] = $sort_language->get('text_date_unknown');

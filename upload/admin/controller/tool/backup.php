@@ -27,6 +27,9 @@ class ControllerToolBackup extends Controller {
 
 		$data['user_token'] = $this->session->data['user_token'];
 
+		$data['error_catalog_preview'] = $this->language->get('error_catalog_preview');
+		$data['error_catalog_unconfirmed'] = $this->language->get('error_catalog_unconfirmed');
+		$data['error_restore_unconfirmed'] = $this->language->get('error_restore_unconfirmed');
 		$data['export'] = $this->url->link('tool/backup/export', 'user_token=' . $this->session->data['user_token'], true);
 		
 		$this->load->model('tool/backup');
@@ -37,8 +40,15 @@ class ControllerToolBackup extends Controller {
 		$data['catalog_export'] = $this->url->link('tool/catalog_transfer/export', 'user_token=' . $this->session->data['user_token'], true);
 		$data['catalog_preview'] = $this->url->link('tool/catalog_transfer/preview', 'user_token=' . $this->session->data['user_token'], true);
 		$data['catalog_import'] = $this->url->link('tool/catalog_transfer/import', 'user_token=' . $this->session->data['user_token'], true);
+        if (empty($this->session->data['codecart_catalog_progress_token'])) {
+            $this->session->data['codecart_catalog_progress_token'] = bin2hex(random_bytes(16));
+        }
+        $data['catalog_progress_token'] = $this->session->data['codecart_catalog_progress_token'];
+        $data['catalog_progress_url'] = $this->url->link('tool/catalog_transfer/progress', 'user_token=' . $this->session->data['user_token'], true);
+        $data['catalog_report_url'] = $this->url->link('tool/catalog_transfer/report', 'user_token=' . $this->session->data['user_token'], true);
 		$data['merchant_feed_settings'] = $this->url->link('extension/feed/google_base', 'user_token=' . $this->session->data['user_token'], true);
 		$data['catalog_entities'] = array('products','categories','manufacturers','options','attributes','filters');
+        $data['import_fallback_fields'] = array('model','sku','mpn','upc','ean','jan','isbn','location','quantity','price');
 		// XLSX capability is a PHP runtime property and must not be hidden by an
 		// unrelated catalog-count/database error. Detect it independently.
 		$data['catalog_xlsx_export_available'] = \CodeCart\Core\SimpleXlsx::writeAvailable();
@@ -90,9 +100,23 @@ class ControllerToolBackup extends Controller {
 				}
 			}
 		} elseif (!$json && isset($this->request->get['import'])) {
-			$filename = DIR_UPLOAD . basename(html_entity_decode($this->request->get['import'], ENT_QUOTES, 'UTF-8'));
+            // Continuation is bound to the administrator's current session.
+            $resume = isset($this->session->data['codecart_sql_restore']) ? $this->session->data['codecart_sql_restore'] : array();
+            $fileKey = basename((string)$this->request->get['import']);
+            if ($this->request->server['REQUEST_METHOD'] !== 'POST' || !is_array($resume)
+                || !isset($resume['file'], $resume['created']) || $resume['file'] !== $fileKey
+                || time() - (int)$resume['created'] > 3600
+                || (int)(isset($resume['position']) ? $resume['position'] : -1)
+                    !== max(0, (int)(isset($this->request->get['position']) ? $this->request->get['position'] : -1))) {
+                $json['error'] = $this->language->get('error_permission');
+            } else {
+                $filename = DIR_UPLOAD . $fileKey;
+            }
 		}
 
+        if (!$json && !isset($this->request->get['import']) && $filename !== '') {
+            $this->session->data['codecart_sql_restore'] = array('file' => basename($filename), 'created' => time(), 'position' => 0);
+        }
 		if (!$json && !is_file($filename)) {
 			$json['error'] = $this->language->get('error_file');
 		}
@@ -101,7 +125,32 @@ class ControllerToolBackup extends Controller {
 
 		$this->load->model('tool/backup');
 		$allowed_restore_tables = array_flip($this->model_tool_backup->getTables());
-	
+
+        // Before any destructive TRUNCATE, preserve a recoverable snapshot.
+        // Failure to create it stops the restore without changing the database.
+        if (!$json && !isset($this->request->get['import'])) {
+            $snapshotFile = '';
+            try {
+                $backupDir = rtrim(DIR_STORAGE, '/\\') . '/backup/';
+                if (!is_dir($backupDir) && !mkdir($backupDir, 0750, true) && !is_dir($backupDir)) {
+                    throw new \RuntimeException('Backup storage is not writable.');
+                }
+                $snapshotFile = $backupDir . 'codecart_pre_restore_' . gmdate('Ymd_His') . '_'
+                    . bin2hex(random_bytes(5)) . '.sql';
+                $this->model_tool_backup->backupToFile(array_keys($allowed_restore_tables), $snapshotFile);
+                @chmod($snapshotFile, 0600);
+                $this->session->data['codecart_sql_restore']['snapshot'] = basename($snapshotFile);
+            } catch (\Throwable $e) {
+                if ($snapshotFile !== '' && is_file($snapshotFile)) { @unlink($snapshotFile); }
+                if ($filename !== '' && is_file($filename)) { @unlink($filename); }
+                unset($this->session->data['codecart_sql_restore']);
+                $json['error'] = $this->language->get('error_restore_snapshot');
+                $this->log->write('CodeCart SQL pre-restore snapshot failed: ' . get_class($e));
+            }
+        }
+        $recoveryBackup = isset($this->session->data['codecart_sql_restore']['snapshot'])
+            ? (string)$this->session->data['codecart_sql_restore']['snapshot'] : '';
+
 		if (!$json) {
 			// Restore in small batches. Generated backups are intentionally limited to
 			// TRUNCATE/INSERT and values use hex literals, so they are independent from
@@ -129,7 +178,7 @@ class ControllerToolBackup extends Controller {
 					$this->log->write('CodeCart PRO SQL restore could not disable foreign key checks: ' . $e->getMessage());
 				}
 
-				while (!feof($handle) && $i < 100 && !$json) {
+				while (!feof($handle) && $i < 100) {
 					$line_position = ftell($handle);
 					$line = fgets($handle, 1000000);
 
@@ -142,7 +191,7 @@ class ControllerToolBackup extends Controller {
 						$line = substr($line, 3);
 					}
 
-					if (!$start && preg_match('/^\s*(TRUNCATE\s+TABLE|INSERT\s+INTO)\b/i', $line)) {
+					if (!$start && preg_match('/^\s*(CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS|TRUNCATE\s+TABLE|INSERT\s+INTO)\b/i', $line)) {
 						$sql = '';
 						$start = true;
 						$position = $line_position;
@@ -162,13 +211,26 @@ class ControllerToolBackup extends Controller {
 					$start = false;
 					$sql = '';
 
-					if (!preg_match('/^\s*(TRUNCATE\s+TABLE|INSERT\s+INTO)\s+`([^`]+)`/i', $statement, $restore_match) || !isset($allowed_restore_tables[$restore_match[2]])) {
+					if (!preg_match('/^\s*(CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS|TRUNCATE\s+TABLE|INSERT\s+INTO)\s+`([A-Za-z0-9_]+)`/i', $statement, $restore_match)) {
+                        $json['error'] = $this->language->get('error_restore_table');
+                        break;
+                    }
+                    $tableName = $restore_match[2];
+                    $isCreate = stripos($restore_match[1], 'CREATE') === 0;
+                    // New tables must belong to this store's DB_PREFIX; existing
+                    // tables must already be part of the enumerated schema.
+                    if ($isCreate) {
+                        if (strpos($tableName, DB_PREFIX) !== 0 || strlen($tableName) <= strlen(DB_PREFIX)) {
+                            $json['error'] = $this->language->get('error_restore_table');
+                            break;
+                        }
+                    } elseif (!isset($allowed_restore_tables[$tableName])) {
 						$json['error'] = $this->language->get('error_restore_table');
 						break;
 					}
 
 					$table = (string)$restore_match[2];
-					$verb = stripos($restore_match[1], 'TRUNCATE') === 0 ? 'TRUNCATE' : 'INSERT';
+					$verb = $isCreate ? 'CREATE' : (stripos($restore_match[1], 'TRUNCATE') === 0 ? 'TRUNCATE' : 'INSERT');
 
 					// Never overwrite administrator identities during an in-session restore.
 					// The old implementation stopped at these tables and could loop forever;
@@ -187,7 +249,8 @@ class ControllerToolBackup extends Controller {
 					}, $statement);
 
 					try {
-						$this->db->query($statement);
+                        $this->db->query($statement);
+                        if ($isCreate) { $allowed_restore_tables[$table] = true; }
 					} catch (\Throwable $e) {
 						$excerpt = preg_replace('/\s+/', ' ', $statement);
 						$excerpt = utf8_substr((string)$excerpt, 0, 600);
@@ -212,15 +275,18 @@ class ControllerToolBackup extends Controller {
 					$json['error'] = $this->language->get('error_file');
 					fclose($handle);
 					@unlink($filename);
+                    unset($this->session->data['codecart_sql_restore']);
 				} elseif (!$json) {
 					$json['total'] = min(100, round(($position / $size) * 100));
 
 					if ($position < $size && !feof($handle)) {
+                        $this->session->data['codecart_sql_restore']['position'] = (int)$position;
 						$json['next'] = str_replace('&amp;', '&', $this->url->link('tool/backup/import', 'user_token=' . $this->session->data['user_token'] . '&import=' . basename($filename) . '&position=' . $position, true));
 						fclose($handle);
 					} else {
 						fclose($handle);
 						@unlink($filename);
+                        unset($this->session->data['codecart_sql_restore']);
 						$json['success'] = $this->language->get('text_success');
 						$this->cache->delete('*');
 					}
@@ -230,8 +296,10 @@ class ControllerToolBackup extends Controller {
 			}
 		}
 
-		$this->response->addHeader('Content-Type: application/json');
-		$this->response->setOutput(json_encode($json));
+        if ($recoveryBackup !== '') {
+            $json['recovery_backup'] = $recoveryBackup;
+        }
+		$this->response->setJsonOutput($json);
 	}
 
 	public function export() {
@@ -259,7 +327,8 @@ class ControllerToolBackup extends Controller {
 
 			$this->response->redirect($this->url->link('tool/backup', 'user_token=' . $this->session->data['user_token'], true));
 		} else {
-			$this->response->addheader('Pragma: public');
+			$this->response->addHeader('Cache-Control: private, no-store');
+			$this->response->addheader('Pragma: no-cache');
 			$this->response->addheader('Expires: 0');
 			$this->response->addheader('Content-Description: File Transfer');
 			$this->response->addheader('Content-Type: application/sql; charset=UTF-8');
@@ -270,9 +339,14 @@ class ControllerToolBackup extends Controller {
 			$this->load->model('tool/backup');
 			$tmp = tempnam(DIR_UPLOAD, 'ccbackup_');
 			if (!$tmp) { throw new \RuntimeException('Unable to create database backup file.'); }
-			$this->model_tool_backup->backupToFile($this->request->post['backup'], $tmp);
-			$this->response->addHeader('Content-Length: ' . (int)filesize($tmp));
-			$this->response->setFile($tmp, true);
+			try {
+				$this->model_tool_backup->backupToFile($this->request->post['backup'], $tmp);
+				$this->response->addHeader('Content-Length: ' . (int)filesize($tmp));
+				$this->response->setFile($tmp, true);
+			} catch (\Throwable $e) {
+				@unlink($tmp);
+				throw $e;
+			}
 		}
 	}	
 
@@ -334,49 +408,4 @@ class ControllerToolBackup extends Controller {
 			if (is_file($path)) { @unlink($path); }
 		}
 	}
-
-	public function catalogPreview() {
-		$this->load->language('tool/backup');
-		$json = array();
-		if (!$this->user->hasPermission('modify', 'tool/backup')) {
-			$json['error'] = $this->language->get('error_permission');
-		} elseif ($this->request->server['REQUEST_METHOD'] !== 'POST') {
-			$json['error'] = $this->language->get('error_catalog_file');
-		} elseif (!isset($this->request->files['catalog_import']) || !is_array($this->request->files['catalog_import'])) {
-			$json['error'] = $this->language->get('error_catalog_file');
-		} else {
-			try {
-				$transfer = new \CodeCart\Core\CatalogTransfer($this->registry);
-				$json['preview'] = $transfer->prepareUpload($this->request->files['catalog_import']);
-			} catch (\Throwable $e) {
-				$json['error'] = $e->getMessage();
-			}
-		}
-		$this->response->addHeader('Content-Type: application/json');
-		$this->response->setOutput(json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-	}
-
-	public function catalogImport() {
-		$this->load->language('tool/backup');
-		$json = array();
-		if (!$this->user->hasPermission('modify', 'tool/backup')) {
-			$json['error'] = $this->language->get('error_permission');
-		} elseif ($this->request->server['REQUEST_METHOD'] !== 'POST') {
-			$json['error'] = $this->language->get('error_catalog_file');
-		} else {
-			$token = isset($this->request->post['token']) ? (string)$this->request->post['token'] : '';
-			$overwrite = !empty($this->request->post['overwrite_images']);
-			try {
-				$transfer = new \CodeCart\Core\CatalogTransfer($this->registry);
-				$json['result'] = $transfer->importToken($token, $overwrite);
-				$json['success'] = $this->language->get('text_catalog_import_success');
-				$this->cache->delete('*');
-			} catch (\Throwable $e) {
-				$json['error'] = $e->getMessage();
-			}
-		}
-		$this->response->addHeader('Content-Type: application/json');
-		$this->response->setOutput(json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-	}
-
 }

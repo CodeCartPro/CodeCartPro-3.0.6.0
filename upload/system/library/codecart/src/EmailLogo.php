@@ -25,13 +25,13 @@ final class EmailLogo {
 
         $source_width = (int)$info[0];
         $source_height = (int)$info[1];
-        $mime = isset($info['mime']) ? strtolower((string)$info['mime']) : '';
+        $mime = strtolower((string)$info['mime']);
 
+        // Bump the cache key when the image preparation algorithm changes.
         $source_version = dechex((int)@filemtime($source)) . '-' . dechex((int)@filesize($source));
-        $name_hash = substr(sha1($filename . '|' . $source_version . '|email'), 0, 18);
+        $name_hash = substr(sha1($filename . '|' . $source_version . '|email-transparent-v5'), 0, 18);
         $relative = 'cache/email/logo-' . $name_hash . '.png';
         $target = DIR_IMAGE . $relative;
-
         if (!is_file($target)) {
             if (!self::ensureDirectory(dirname($target))) {
                 return self::fallback($filename, $base_url);
@@ -42,67 +42,180 @@ final class EmailLogo {
                 return self::fallback($filename, $base_url);
             }
 
+            // Use the source aspect ratio rather than a fixed 600x160
+            // white rectangle. Keep room for a small, email-safe border.
+            $padding = 10;
             $scale = min(
-                self::OUTPUT_MAX_WIDTH / $source_width,
-                self::OUTPUT_MAX_HEIGHT / $source_height,
+                (self::OUTPUT_MAX_WIDTH - 2 * $padding) / $source_width,
+                (self::OUTPUT_MAX_HEIGHT - 2 * $padding) / $source_height,
                 1
             );
-            $out_width = max(1, (int)round($source_width * $scale));
-            $out_height = max(1, (int)round($source_height * $scale));
+            $scaled_width = max(1, (int)round($source_width * $scale));
+            $scaled_height = max(1, (int)round($source_height * $scale));
+            $preview = imagecreatetruecolor($scaled_width, $scaled_height);
+            if (!$preview) {
+                return self::fallback($filename, $base_url);
+            }
 
-            $canvas = imagecreatetruecolor(self::OUTPUT_MAX_WIDTH, self::OUTPUT_MAX_HEIGHT);
+            imagealphablending($preview, false);
+            imagesavealpha($preview, true);
+            imagefill($preview, 0, 0, imagecolorallocatealpha($preview, 255, 255, 255, 127));
+            imagecopyresampled($preview, $image, 0, 0, 0, 0, $scaled_width, $scaled_height, $source_width, $source_height);
+
+            // When the supplied artwork has an opaque white border, remove
+            // only the connected background. Already-transparent PNG/WebP
+            // artwork keeps all its original colours and alpha unchanged.
+            self::clearBorderWhite($preview, $scaled_width, $scaled_height);
+            $bounds = self::contentBounds($preview, $scaled_width, $scaled_height);
+            $crop_width = $bounds['right'] - $bounds['left'] + 1;
+            $crop_height = $bounds['bottom'] - $bounds['top'] + 1;
+            $canvas_width = $crop_width + 2 * $padding;
+            $canvas_height = $crop_height + 2 * $padding;
+            $canvas = imagecreatetruecolor($canvas_width, $canvas_height);
             if (!$canvas) {
-                imagedestroy($image);
                 return self::fallback($filename, $base_url);
             }
 
-            // Email-safe white canvas: prevents transparent WebP logos from turning
-            // into dark/black blocks when an email client/proxy converts the image.
-            $white = imagecolorallocate($canvas, 255, 255, 255);
-            imagefill($canvas, 0, 0, $white);
-            imagealphablending($canvas, true);
-            imagesavealpha($canvas, false);
+            // Preserve the source alpha channel: no forced white backing.
+            imagealphablending($canvas, false);
+            imagesavealpha($canvas, true);
+            imagefill($canvas, 0, 0, imagecolorallocatealpha($canvas, 255, 255, 255, 127));
+            imagecopy($canvas, $preview, $padding, $padding,
+                $bounds['left'], $bounds['top'], $crop_width, $crop_height);
 
-            $dst_x = (int)floor((self::OUTPUT_MAX_WIDTH - $out_width) / 2);
-            $dst_y = (int)floor((self::OUTPUT_MAX_HEIGHT - $out_height) / 2);
-
-            imagecopyresampled(
-                $canvas,
-                $image,
-                $dst_x,
-                $dst_y,
-                0,
-                0,
-                $out_width,
-                $out_height,
-                $source_width,
-                $source_height
-            );
-
-            $tmp = $target . '.tmp';
-            $saved = @imagepng($canvas, $tmp, 6);
-            imagedestroy($canvas);
-            imagedestroy($image);
-
+            // Produce exactly one transparent image without an opaque
+            // backing, outlines, colour substitutions or dark variants.
+            $saved = self::savePng($canvas, $target);
             if (!$saved) {
-                @unlink($tmp);
                 return self::fallback($filename, $base_url);
-            }
-
-            if (!@rename($tmp, $target)) {
-                @unlink($tmp);
-                if (!is_file($target)) {
-                    return self::fallback($filename, $base_url);
-                }
             }
         }
 
+        $dimensions = @getimagesize($target);
+        if (!$dimensions || !$dimensions[0] || !$dimensions[1]) {
+            return self::fallback($filename, $base_url);
+        }
+        // Fit the actual logo artwork into the existing 300x80 email slot.
+        // Large images shrink; smaller source artwork is displayed at slot scale.
+        $display_scale = min(
+            self::DISPLAY_MAX_WIDTH / (int)$dimensions[0],
+            self::DISPLAY_MAX_HEIGHT / (int)$dimensions[1]
+        );
         return array(
             'url' => rtrim((string)$base_url, '/') . '/image/' . str_replace(' ', '%20', $relative),
-            'width' => self::DISPLAY_MAX_WIDTH,
-            'height' => self::DISPLAY_MAX_HEIGHT,
+            'width' => max(1, (int)round($dimensions[0] * $display_scale)),
+            'height' => max(1, (int)round($dimensions[1] * $display_scale)),
             'format' => 'PNG'
         );
+    }
+
+    private static function savePng($image, $target) {
+        try {
+            $tmp = $target . '.' . bin2hex(random_bytes(5)) . '.tmp';
+        } catch (\Throwable $e) {
+            return false;
+        }
+        if (!@imagepng($image, $tmp, 6)) {
+            @unlink($tmp);
+            return false;
+        }
+        if (!@rename($tmp, $target)) {
+            @unlink($tmp);
+            return is_file($target);
+        }
+        return true;
+    }
+
+    /**
+     * Turn an opaque white border into alpha without changing foreground
+     * pixels. Only white connected to the outside is treated as background.
+     */
+    private static function clearBorderWhite($image, $width, $height) {
+        $corners = array(
+            array(0, 0), array($width - 1, 0),
+            array(0, $height - 1), array($width - 1, $height - 1)
+        );
+        foreach ($corners as $corner) {
+            $p = imagecolorat($image, $corner[0], $corner[1]);
+            if ((($p >> 24) & 127) >= 110) { return; }
+            if (!self::nearWhite($p)) { return; }
+        }
+
+        $visited = array();
+        $queue = array();
+        for ($x = 0; $x < $width; $x++) {
+            $queue[] = $x;
+            $queue[] = ($height - 1) * $width + $x;
+        }
+        for ($y = 1; $y < $height - 1; $y++) {
+            $queue[] = $y * $width;
+            $queue[] = $y * $width + $width - 1;
+        }
+        $transparent = imagecolorallocatealpha($image, 255, 255, 255, 127);
+        for ($head = 0; $head < count($queue); $head++) {
+            $i = $queue[$head];
+            if (isset($visited[$i])) { continue; }
+            $visited[$i] = true;
+            $x = $i % $width;
+            $y = (int)floor($i / $width);
+            $p = imagecolorat($image, $x, $y);
+            if ((($p >> 24) & 127) >= 110 || !self::nearWhite($p)) { continue; }
+            imagesetpixel($image, $x, $y, $transparent);
+            if ($x > 0) { $queue[] = $i - 1; }
+            if ($x < $width - 1) { $queue[] = $i + 1; }
+            if ($y > 0) { $queue[] = $i - $width; }
+            if ($y < $height - 1) { $queue[] = $i + $width; }
+        }
+    }
+
+    private static function nearWhite($pixel) {
+        return (($pixel >> 16) & 255) >= 247
+            && (($pixel >> 8) & 255) >= 247
+            && ($pixel & 255) >= 247;
+    }
+
+    /**
+     * Find foreground pixels in a bounded preview (at most 600x160).
+     * Respect alpha for transparent artwork; otherwise trim white padding.
+     */
+    private static function contentBounds($image, $width, $height) {
+        $alpha_bounds = array('left' => $width, 'top' => $height, 'right' => -1, 'bottom' => -1);
+        $ink_bounds = $alpha_bounds;
+        $has_transparency = false;
+
+        for ($y = 0; $y < $height; $y++) {
+            for ($x = 0; $x < $width; $x++) {
+                $pixel = imagecolorat($image, $x, $y);
+                $alpha = ($pixel >> 24) & 0x7f;
+                if ($alpha >= 110) {
+                    $has_transparency = true;
+                    continue;
+                }
+                self::extendBounds($alpha_bounds, $x, $y);
+
+                $red = ($pixel >> 16) & 0xff;
+                $green = ($pixel >> 8) & 0xff;
+                $blue = $pixel & 0xff;
+                if ($red < 246 || $green < 246 || $blue < 246) {
+                    self::extendBounds($ink_bounds, $x, $y);
+                }
+            }
+        }
+        if ($has_transparency && $alpha_bounds['right'] >= 0) {
+            return $alpha_bounds;
+        }
+        if ($ink_bounds['right'] >= 0) {
+            return $ink_bounds;
+        }
+        // A fully white image is not assumed to be empty artwork.
+        return array('left' => 0, 'top' => 0, 'right' => $width - 1, 'bottom' => $height - 1);
+    }
+
+    private static function extendBounds(&$bounds, $x, $y) {
+        $bounds['left'] = min($bounds['left'], $x);
+        $bounds['top'] = min($bounds['top'], $y);
+        $bounds['right'] = max($bounds['right'], $x);
+        $bounds['bottom'] = max($bounds['bottom'], $y);
     }
 
     public static function inspect($filename) {
@@ -117,7 +230,7 @@ final class EmailLogo {
             return null;
         }
 
-        $format = self::formatFromMime(isset($info['mime']) ? $info['mime'] : '');
+        $format = self::formatFromMime($info['mime']);
         $size = is_file($source) ? (int)@filesize($source) : 0;
 
         return array(

@@ -5,7 +5,8 @@ class ControllerExtensionPaymentPayPal extends Controller {
 	public function __construct($registry) {
 		parent::__construct($registry);
 		
-		if (empty($this->config->get('paypal_version')) || (!empty($this->config->get('paypal_version')) && (version_compare($this->config->get('paypal_version'), '3.1.4', '<')))) {
+		$version = (string)$this->config->get('paypal_version');
+		if (version_compare($version, '3.1.4', '<')) {
 			$this->update();
 		}
 	}
@@ -1274,7 +1275,7 @@ class ControllerExtensionPaymentPayPal extends Controller {
 			$token_info['intent'] = 'sdk_init';
 			$token_info['domains'][] = $this->request->server['HTTP_HOST'];
 										
-			$result = $paypal->setAccessToken($token_info);
+			$paypal->setAccessToken($token_info);
 			
 			$data['sdk_client_token'] = $paypal->getAccessToken();
 			$data['client_metadata_id'] = $paypal->getToken();
@@ -2429,7 +2430,6 @@ class ControllerExtensionPaymentPayPal extends Controller {
 			$environment = $this->config->get('payment_paypal_environment');
 			$partner_id = $setting['partner'][$environment]['partner_id'];
 			$partner_attribution_id = $setting['partner'][$environment]['partner_attribution_id'];
-			$vault_status = $setting['general']['vault_status'];
 			$transaction_method = $setting['general']['transaction_method'];
 			
 			$decimal_place = $setting['currency'][$paypal_order_info['currency_code']]['decimal_place'];
@@ -2594,6 +2594,7 @@ class ControllerExtensionPaymentPayPal extends Controller {
 
 			if ($order_info && $paypal_order_info) {
 				$transaction_id = $paypal_order_info['transaction_id'];
+				$transaction_status = $paypal_order_info['transaction_status'];
 				$currency_code = $paypal_order_info['currency_code'];
 				$order_status_id = 0;
 				
@@ -2875,7 +2876,7 @@ class ControllerExtensionPaymentPayPal extends Controller {
 						
 				$paypal->setAccessToken($token_info);
 		
-				$result = $paypal->setPaymentVoid($transaction_id);
+				$paypal->setPaymentVoid($transaction_id);
 				
 				if ($paypal->hasErrors()) {
 					$error_messages = array();
@@ -3047,9 +3048,7 @@ class ControllerExtensionPaymentPayPal extends Controller {
 						$result = $paypal->setPaymentRefund($transaction_id, $transaction_info);
 					} else {
 						if (($transaction_status == 'completed') && ($refund_amount < $available_refund_amount) && (count($payments['captures']) > 1)) {
-							$final_capture_first_amount = 0;
-							
-							if ($refund_amount < $final_capture_amount) {
+														if ($refund_amount < $final_capture_amount) {
 								$final_capture_first_amount = $refund_amount * 0.5;
 							} else {
 								$final_capture_first_amount = $final_capture_amount * 0.5;
@@ -3416,7 +3415,7 @@ class ControllerExtensionPaymentPayPal extends Controller {
 					'value' => 'CANCELLED'
 				);
 								
-				$result = $paypal->updateOrderTracker($paypal_order_id, $transaction_id . '-' . $tracking_number, $tracker_info);
+				$paypal->updateOrderTracker($paypal_order_id, $transaction_id . '-' . $tracking_number, $tracker_info);
 						
 				if ($paypal->hasErrors()) {
 					$error_messages = array();

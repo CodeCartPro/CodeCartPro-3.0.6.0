@@ -19,17 +19,17 @@
         {% else %}
         {% set class = 'col-md-6' %}
         {% endif %}
-        <div class="{{ class }} ccp-product-media{% if image_is_fallback %} ccp-product-media--fallback{% endif %}"> {% if thumb or images %}
-          <div class="ccp-product-gallery">
+        <div class="{{ class }} ccp-product-media{% if image_is_fallback %} ccp-product-media--fallback{% endif %}{% if product_gallery_fit %} ccp-product-media--fit-frame{% endif %} ccp-product-media--bg-{{ product_gallery_background|default('white') }}" style="--ccp-gallery-thumb-width:{{ image_additional_width > 0 ? image_additional_width : 74 }}px;--ccp-gallery-thumb-height:{{ image_additional_height > 0 ? image_additional_height : 74 }}px;"> {% if thumb or images %}
+          <div class="ccp-product-gallery" data-gallery-engine="{{ gallery_engine }}" data-photo-label="{{ text_gallery_photo }}">
             {% if thumb %}
-            <div class="ccp-product-gallery-main"><a class="thumbnail ccp-main-product-image" id="ccp-main-product-image" href="{{ popup }}" title="{{ heading_title }}" data-pswp-width="{{ image_popup_width }}" data-pswp-height="{{ image_popup_height }}" data-default-href="{{ popup }}" data-default-width="{{ image_popup_width }}" data-default-height="{{ image_popup_height }}"><img id="ccp-main-product-image-img" src="{{ thumb }}" data-default-src="{{ thumb }}" title="{{ heading_title }}" alt="{{ heading_title }}" width="{{ image_display_width }}" height="{{ image_display_height }}" fetchpriority="high" /></a></div>
+            <div class="ccp-product-gallery-main"><a class="thumbnail ccp-main-product-image" id="ccp-main-product-image" href="{{ popup }}" title="{{ heading_title }}" data-pswp-width="{{ image_popup_width }}" data-pswp-height="{{ image_popup_height }}" data-default-href="{{ popup }}" data-default-width="{{ image_popup_width }}" data-default-height="{{ image_popup_height }}"{% if product_gallery_fit %} style="--ccp-gallery-aspect: {{ image_thumb_width > 0 ? image_thumb_width : 640 }} / {{ image_thumb_height > 0 ? image_thumb_height : 480 }};"{% endif %}><img id="ccp-main-product-image-img" src="{{ thumb }}" data-default-src="{{ thumb }}" title="{{ heading_title }}" alt="{{ heading_title }}" width="{{ image_display_width }}" height="{{ image_display_height }}" fetchpriority="high" /></a></div>
             {% endif %}
             {% if images %}
             <div class="ccp-product-gallery-strip" id="ccp-product-gallery-strip">
               <button type="button" class="ccp-product-gallery-nav ccp-product-gallery-nav--prev" aria-label="{{ text_previous_images }}" title="{{ text_previous_images }}"><i class="fa fa-angle-left"></i></button>
               <div class="ccp-product-gallery-track" id="ccp-product-gallery-track">
                 {% for image in images %}
-                <div class="image-additional"><a class="thumbnail ccp-product-gallery-thumb" href="{{ image.popup }}" title="{{ heading_title }}" data-main-src="{{ image.main }}" data-popup-src="{{ image.popup }}" data-pswp-width="{{ image.width }}" data-pswp-height="{{ image.height }}"> <img src="{{ image.thumb }}" title="{{ heading_title }}" alt="{{ heading_title }}" width="{{ image_additional_width }}" height="{{ image_additional_height }}" loading="lazy" decoding="async" /></a></div>
+                <div class="image-additional"><a class="thumbnail ccp-product-gallery-thumb" href="{{ image.popup }}" title="{{ heading_title }}" data-main-src="{{ image.main }}" data-popup-src="{{ image.popup }}" data-pswp-width="{{ image.width }}" data-pswp-height="{{ image.height }}"> <img src="{{ image.thumb }}" title="{{ heading_title }}" alt="{{ heading_title }}" width="{{ image.thumb_size.width }}" height="{{ image.thumb_size.height }}" loading="lazy" decoding="async" /></a></div>
                 {% endfor %}
               </div>
               <button type="button" class="ccp-product-gallery-nav ccp-product-gallery-nav--next" aria-label="{{ text_next_images }}" title="{{ text_next_images }}"><i class="fa fa-angle-right"></i></button>
@@ -51,6 +51,7 @@
             <li>{{ text_manufacturer }} <a href="{{ manufacturers }}">{{ manufacturer }}</a></li>
             {% endif %}
             <li>{{ text_model }} {{ model }}</li>
+            <li>{{ text_condition }}: {{ condition_label }}</li>
             {% if reward %}
             <li>{{ text_reward }} {{ reward }}</li>
             {% endif %}
@@ -76,6 +77,16 @@
             {% endfor %}
             {% endif %}
           </ul>
+          {% endif %}
+          {% if product_variants %}
+          <section class="ccp-product-variants" aria-label="{{ text_variants|e('html_attr') }}">
+            <h3 class="h4">{{ text_variants|e }}</h3>
+            <div class="btn-toolbar" style="margin-bottom:12px">
+              {% for variant in product_variants %}
+              <a href="{{ variant.href }}" class="btn {{ variant.active ? 'btn-primary' : 'btn-default' }} btn-sm" style="margin:3px" {% if variant.active %}aria-current="page"{% endif %}>{{ variant.label|e }}</a>
+              {% endfor %}
+            </div>
+          </section>
           {% endif %}
           <div id="product" class="ccp-product-order"> {% if options %}
             <hr>
@@ -327,7 +338,7 @@
         {% for product in products %}
           <div class="product-layout ccp-native-module-item">
             <div class="product-thumb transition">
-              <div class="image"><a href="{{ product.href }}"><img src="{{ product.thumb }}" alt="{{ product.name }}" title="{{ product.name }}" width="{{ image_related_width }}" height="{{ image_related_height }}" loading="lazy" decoding="async" class="img-responsive" /></a></div>
+              <div class="image"><a href="{{ product.href }}"><img src="{{ product.thumb }}" alt="{{ product.name }}" title="{{ product.name }}" width="{{ product.image_size.width }}" height="{{ product.image_size.height }}" loading="lazy" decoding="async" class="img-responsive" /></a></div>
               <div class="ccp-product-list-body"><div class="caption">
                 <h4><a href="{{ product.href }}">{{ product.name }}</a></h4>
                 {% if card_content in ['description','both'] and product.description %}<p class="ccp-card-description">{{ product.description|e }}</p>{% endif %}{% if card_content in ['attributes','both'] and product.attributes %}<ul class="ccp-card-attributes">{% for attribute in product.attributes %}<li><span title="{{ attribute.name }}">{{ attribute.name }}</span><strong title="{{ attribute.text }}">{{ attribute.text }}</strong></li>{% endfor %}</ul>{% endif %}
@@ -363,6 +374,68 @@
       {{ content_bottom }}</div>
     {{ column_right }}</div>
 </div>
+<div class="ccp-sticky-buy" id="ccp-sticky-buy" role="region" aria-label="{{ button_cart|e('html_attr') }}">
+  {% if price %}<div class="ccp-sticky-buy-price"><span class="ccp-sticky-buy-old"{% if not special %} hidden{% endif %}>{{ price }}</span><strong class="ccp-sticky-buy-now{% if special %} is-special{% endif %}">{{ special ?: price }}</strong></div>{% endif %}
+  {% if can_buy %}<button type="button" class="btn btn-primary btn-lg ccp-sticky-buy-btn" aria-label="{{ button_cart|e('html_attr') }}"><i class="fa fa-shopping-cart"></i> {{ button_cart }}</button>{% else %}<button type="button" class="btn btn-default btn-lg ccp-sticky-buy-btn is-out-of-stock" disabled="disabled" aria-label="{{ stock|e('html_attr') }}"><i class="fa fa-ban"></i> {{ stock }}</button>{% endif %}
+</div>
+<script type="text/javascript"><!--
+(function(){
+  var $btn = $('#button-cart'), $bar = $('#ccp-sticky-buy'), $pbtn = $bar.find('.ccp-sticky-buy-btn');
+  if (!$btn.length || !$bar.length || !('IntersectionObserver' in window)) { return; }
+  var mq = window.matchMedia('(max-width: 767px)'), pending = false, inView = true, observer = null;
+  function syncButton() {
+    $pbtn.html($btn.html()).prop('disabled', $btn.prop('disabled'))
+      .toggleClass('is-out-of-stock', $btn.hasClass('is-out-of-stock'))
+      .toggleClass('is-in-cart', $btn.hasClass('is-in-cart'))
+      .toggleClass('btn-primary', $btn.hasClass('btn-primary'))
+      .toggleClass('btn-default', $btn.hasClass('btn-default'))
+      .attr('aria-label', $btn.attr('aria-label') || $.trim($btn.text()));
+  }
+  function syncPrice() {
+    var $now = $('.ccp-product-price').first(), $old = $('.ccp-product-price-old').first();
+    if (!$now.length) { return; }
+    $bar.find('.ccp-sticky-buy-now').text($now.text()).toggleClass('is-special', $now.hasClass('is-special'));
+    var oldVisible = $('.ccp-product-price-old-row').css('display') !== 'none';
+    $bar.find('.ccp-sticky-buy-old').text($old.text()).prop('hidden', !oldVisible);
+  }
+  function render() {
+    var show = mq.matches && !inView;
+    $bar.toggleClass('is-visible', show);
+    document.documentElement.style.setProperty('--ccp-sticky-buy-h', show ? $bar[0].offsetHeight + 'px' : '0px');
+  }
+  function observe() {
+    if (observer) { observer.disconnect(); observer = null; }
+    $('body').toggleClass('ccp-has-sticky-buy', mq.matches);
+    if (!mq.matches) { inView = true; render(); return; }
+    observer = new IntersectionObserver(function(entries) {
+      inView = entries[entries.length - 1].isIntersecting;
+      render();
+    }, {rootMargin: '0px 0px -' + $bar[0].offsetHeight + 'px 0px'});
+    observer.observe($btn[0]);
+  }
+  new MutationObserver(syncButton).observe($btn[0], {attributes: true, childList: true, subtree: true, characterData: true});
+  var pricing = document.querySelector('.ccp-product-pricing');
+  if (pricing) { new MutationObserver(syncPrice).observe(pricing, {attributes: true, childList: true, subtree: true, characterData: true}); }
+  $pbtn.on('click', function() {
+    if ($pbtn.prop('disabled')) { return; }
+    pending = !$btn.hasClass('is-in-cart');
+    $btn.trigger('click');
+  });
+  $(document).ajaxComplete(function(event, xhr, settings) {
+    var addUrl = window.CodeCartCartUI ? window.CodeCartCartUI.endpoint('cart-add', 'index.php?route=checkout/cart/add') : 'index.php?route=checkout/cart/add';
+    if (!pending || String(settings.url) !== addUrl) { return; }
+    pending = false;
+    var $error = $('#product .has-error').first();
+    if (!$error.length) { return; }
+    $error[0].scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center'});
+    $error.find('select, input, textarea, button').filter(':visible').first().each(function() { this.focus({preventScroll: true}); });
+  });
+  if (mq.addEventListener) { mq.addEventListener('change', observe); } else { mq.addListener(observe); }
+  syncButton();
+  syncPrice();
+  observe();
+})();
+//--></script>
 <script type="text/javascript"><!--
 $('select[name=\'recurring_id\'], input[name="quantity"]').change(function(){
 	$.ajax({
@@ -491,13 +564,17 @@ $('#button-cart').on('click', function() {
 
 			if (json['success']) {
 				if (window.CodeCartCartUI) { window.CodeCartCartUI.markButton($('#button-cart')); }
-				$('.breadcrumb').after('<div class="alert alert-success alert-dismissible">' + json['success'] + '<button type="button" class="close" data-dismiss="alert">&times;</button></div>');
+				if (window.CodeCartUI) { window.CodeCartUI.toast('success', json['success'], {cart:true, duration:2000}); }
 
-				if (window.CodeCartCartUI) { window.CodeCartCartUI.updateTotal(json['total']); window.CodeCartCartUI.reloadDropdown(); window.CodeCartCartUI.refreshHeaderCart(); } else { $('#cart-total').html('<i class="fa fa-shopping-cart"></i> ' + json['total']); }
+				if (window.CodeCartCartUI) {
+					window.CodeCartCartUI.updateTotal(json['total']);
+					window.CodeCartCartUI.reloadDropdown();
+				} else {
+					$('#cart-total').html('<i class="fa fa-shopping-cart"></i> ' + json['total']);
+					$('#cart > ul').load('index.php?route=common/cart/info ul li');
+				}
 
 				$('html, body').animate({ scrollTop: 0 }, 'slow');
-
-				$('#cart > ul').load('index.php?route=common/cart/info ul li');
 			}
 		},
         error: function(xhr, ajaxOptions, thrownError) {
@@ -647,6 +724,8 @@ $('#button-review').on('click', function() {
 });
 
 
+
+
 // Option-image preview: storefront presentation only. Native option values and cart payload stay unchanged.
 (function($){
   var $anchor=$('#ccp-main-product-image'), $img=$('#ccp-main-product-image-img');
@@ -705,44 +784,6 @@ $('#button-review').on('click', function() {
   }
 })(jQuery);
 
-$(document).ready(function() {
-{% if gallery_engine == 'photoswipe' %}
-	var ccpProductLightbox = null;
-	var ccpGallerySelector = '#product-product .ccp-product-media .ccp-product-gallery';
-	if (typeof PhotoSwipeLightbox === 'function' && typeof PhotoSwipe !== 'undefined') {
-		ccpProductLightbox = new PhotoSwipeLightbox({
-			gallery: ccpGallerySelector,
-			children: 'a.thumbnail',
-			pswpModule: PhotoSwipe,
-			bgOpacity: 0.92,
-			wheelToZoom: true,
-			preload: [1, 2],
-			showHideAnimationType: 'none',
-			showAnimationDuration: 0,
-			hideAnimationDuration: 0,
-			imageClickAction: 'zoom-or-close',
-			tapAction: 'toggle-controls',
-			doubleTapAction: 'zoom'
-		});
-		// Product thumbnails are fixed-size catalog crops. Using them as PhotoSwipe
-		// msrc placeholders gives additional photos the wrong aspect ratio and causes
-		// a visible resize/jump when the full image arrives. Reserve the slide from
-		// data-pswp-width/height and wait for the real image instead.
-		ccpProductLightbox.addFilter('itemData', function(itemData) {
-			itemData.msrc = null;
-			return itemData;
-		});
-		ccpProductLightbox.init();
-	}
-{% else %}
-	$('.ccp-product-gallery').magnificPopup({
-		type:'image',
-		delegate: 'a',
-		gallery: { enabled: true, navigateByImgClick: true, preload: [0, 1] },
-		image: { verticalFit: true }
-	});
-{% endif %}
-});
 //--></script> 
 {{ footer }} 
 
@@ -767,10 +808,11 @@ $(document).ready(function() {
  }
  $(document).on('change','#product select[name^="option"],#product input[name^="option"]',refreshStockState);
  refreshStockState();
+ function notifyJson(t){t=String(t||'');var a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a){return {};}try{return JSON.parse(t.slice(a,b+1))||{};}catch(e){return {};}}
  $(document).on('click','#button-stock-notify',function(){
    var $b=$(this),$m=$('#stock-notify-message'); $m.removeClass('text-danger text-success').text(''); $b.prop('disabled',true);
    var data=$('#product :input[name^="option["]').serializeArray(); data.push({name:'email',value:$('#stock-notify-email').val()});
-   $.ajax({url:'{{ stock_notify_url }}',type:'post',dataType:'json',data:$.param(data),complete:function(){$b.prop('disabled',false);},success:function(j){if(j.error){$m.addClass('text-danger').text(j.error);}else if(j.success){$m.addClass('text-success').text(j.success);}},error:function(){$m.addClass('text-danger').text('{{ error_stock_notify }}');}});
+   $.ajax({url:'{{ stock_notify_url }}',type:'post',dataType:'text',data:$.param(data),complete:function(){$b.prop('disabled',false);},success:function(t){var j=notifyJson(t);if(j.error){$m.addClass('text-danger').text(j.error);}else if(j.success){$m.addClass('text-success').text(j.success);}else{$m.addClass('text-danger').text('{{ error_stock_notify }}');}},error:function(x){var j=notifyJson(x.responseText);$m.addClass('text-danger').text(j.error||('{{ error_stock_notify }} (HTTP '+x.status+')'));}});
  });
 })();
 </script>

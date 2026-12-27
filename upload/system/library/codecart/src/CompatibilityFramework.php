@@ -53,15 +53,21 @@ final class CompatibilityFramework {
         return $payload;
     }
 
+    public function normalizeOcmodAdd(string $code, string $version, string $file, string $search, string $add): string {
+        return Unishop2Compatibility::normalizeOcmodAdd($code, $version, $file, $search, $add);
+    }
+
     public function ocmodSatisfied(string $code, string $file, string $search): bool {
         $this->load();
         $file = str_replace('\\', '/', $file);
         foreach ($this->adapters as $adapter) {
-            if (!method_exists($adapter, 'satisfiesOcmod')) {
+            // satisfiesOcmod is an optional adapter capability, not part of the base interface.
+            $check = array($adapter, 'satisfiesOcmod');
+            if (!is_callable($check)) {
                 continue;
             }
             try {
-                if ($adapter->satisfiesOcmod($code, $file, $search)) {
+                if (call_user_func($check, $code, $file, $search)) {
                     return true;
                 }
             } catch (\Throwable $e) {
@@ -76,7 +82,7 @@ final class CompatibilityFramework {
         $items = array();
         foreach ($this->adapters as $adapter) {
             $active = false;
-            try { $active = $adapter->active(); } catch (\Throwable $e) { $active = false; }
+            try { $active = $adapter->active(); } catch (\Throwable $e) { /* Keep inactive fallback. */ }
             $items[] = array(
                 'id' => $adapter->id(),
                 'priority' => $adapter->priority(),

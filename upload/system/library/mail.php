@@ -21,6 +21,8 @@ class Mail extends \stdClass {
 	protected $attachments = array();
 	protected $inline_images = array();
 	public $parameter;
+	public $audit_context = '';
+	public $audit_store_id = null;
 	protected static $sentFingerprints = array();
 
 	/**
@@ -35,8 +37,7 @@ class Mail extends \stdClass {
 		if (class_exists($class)) {
 			$this->adaptor = new $class();
 		} else {
-			trigger_error('Error: Could not load mail adaptor ' . $adaptor . '!');
-			exit();
+			throw new \RuntimeException('Could not load the configured mail adaptor.');
 		}	
 	}
 	
@@ -203,13 +204,12 @@ class Mail extends \stdClass {
 		$scale = min(1200 / $sw, 1200 / $sh, 1);
 		$dw = max(1, (int)round($sw * $scale)); $dh = max(1, (int)round($sh * $scale));
 		$canvas = imagecreatetruecolor($dw, $dh);
-		if (!$canvas) { imagedestroy($image); return ''; }
+		if (!$canvas) { return ''; }
 		$white = imagecolorallocate($canvas, 255, 255, 255);
 		imagefill($canvas, 0, 0, $white);
 		imagecopyresampled($canvas, $image, 0, 0, 0, 0, $dw, $dh, $sw, $sh);
 		$tmp = $target . '.tmp-' . bin2hex(random_bytes(4));
 		$ok = @imagepng($canvas, $tmp, 6);
-		imagedestroy($canvas); imagedestroy($image);
 		if (!$ok) { @unlink($tmp); return ''; }
 		if (!@rename($tmp, $target)) { @unlink($tmp); if (!is_file($target)) { return ''; } }
 		@chmod($target, 0644);
@@ -250,6 +250,17 @@ class Mail extends \stdClass {
 		);
 	}
 
+	/** Minimal data only; never expose message contents or SMTP credentials to audit. */
+	public function auditMetadata() {
+		return array(
+			'store_id' => $this->audit_store_id,
+			'engine' => isset($this->adaptor) && is_object($this->adaptor) && stripos(get_class($this->adaptor), 'smtp') !== false ? 'smtp' : 'mail',
+			'from' => (string)$this->from,
+			'to' => is_array($this->to) ? implode(', ', $this->to) : (string)$this->to,
+			'subject' => (string)$this->subject
+		);
+	}
+
 	public function send() {
 		$this->assertSafeHeaders();
 
@@ -282,7 +293,13 @@ class Mail extends \stdClass {
 			$this->adaptor->$key = $value;
 		}
 
-		$result = $this->adaptor->send();
+		try {
+			$result = $this->adaptor->send();
+		} catch (\Throwable $e) {
+			\CodeCart\Core\MailAudit::transport($this, false, get_class($e));
+			throw $e;
+		}
+		\CodeCart\Core\MailAudit::transport($this, $result !== false, $result === false ? 'transport_false' : '');
 		if ($result !== false) {
 			self::$sentFingerprints[$fingerprint] = true;
 		}

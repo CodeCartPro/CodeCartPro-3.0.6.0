@@ -39,7 +39,7 @@
             <label class="col-sm-2 control-label"><span data-toggle="tooltip" title="{{ help_heading }}">{{ entry_heading }}</span></label>
             <div class="col-sm-10">
               {% for language in languages %}
-              <div class="input-group" style="margin-bottom:6px"><span class="input-group-addon"><img src="language/{{ language.code }}/{{ language.code }}.png" title="{{ language.name }}" alt="{{ language.name }}" /></span><input type="text" name="heading[{{ language.language_id }}]" value="{{ heading[language.language_id] is defined ? heading[language.language_id] : '' }}" class="form-control" maxlength="120" /></div>
+              <div class="input-group" style="margin-bottom:6px"><span class="input-group-addon"><img src="language/{{ language.code }}/{{ language.code }}.png" title="{{ language.name }}" alt="{{ language.name }}"{% if codecart_language_flags[language.code] is defined and (language.image|default('') in ['', language.code ~ '.png']) %} width="16" height="12" srcset="{{ codecart_language_flags[language.code]|e('html_attr') }} 1x"{% endif %} /></span><input type="text" name="heading[{{ language.language_id }}]" value="{{ heading[language.language_id] is defined ? heading[language.language_id] : '' }}" class="form-control" maxlength="120" /></div>
               {% endfor %}
               <p class="help-block">{{ help_heading }}</p>
             </div>
@@ -47,6 +47,10 @@
           <div class="form-group">
             <label class="col-sm-2 control-label" for="input-show-heading"><span data-toggle="tooltip" title="{{ help_show_heading }}">{{ entry_show_heading }}</span></label>
             <div class="col-sm-10"><select name="show_heading" id="input-show-heading" class="form-control"><option value="1"{% if show_heading %} selected="selected"{% endif %}>{{ text_enabled }}</option><option value="0"{% if not show_heading %} selected="selected"{% endif %}>{{ text_disabled }}</option></select></div>
+          </div>
+          <div class="form-group">
+            <label class="col-sm-2 control-label" for="input-relation-mode">{{ entry_relation_mode }}</label>
+            <div class="col-sm-10"><select name="relation_mode" id="input-relation-mode" class="form-control"><option value="related"{% if relation_mode != 'accessory' %} selected{% endif %}>{{ text_relation_related }}</option><option value="accessory"{% if relation_mode == 'accessory' %} selected{% endif %}>{{ text_relation_accessory }}</option></select><p class="help-block">{{ help_relation_accessory }}</p></div>
           </div>
           <div class="form-group">
             <label class="col-sm-2 control-label" for="input-limit">{{ entry_limit }}</label>

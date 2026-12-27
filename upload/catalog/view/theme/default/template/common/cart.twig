@@ -1,8 +1,8 @@
 <div id="cart" class="btn-group btn-block{% if quick_checkout_enabled %} ccp-cart-direct{% elseif commerce_style == 'modern' %} ccp-cart-drawer-mode{% endif %}">
   {% if quick_checkout_enabled %}
-  <a href="{{ checkout }}" class="btn btn-inverse btn-block btn-lg ccp-cart-trigger" title="{{ text_checkout }}"><i class="fa-solid fa-cart-shopping"></i> <span id="cart-total">{{ text_items }}</span></a>
+  <a href="{{ checkout }}" class="btn btn-inverse btn-block btn-lg ccp-cart-trigger" title="{{ text_checkout }}"><i class="fa-solid fa-cart-shopping"></i> <span class="ccp-cart-mobile-label" aria-hidden="true">{{ text_cart_short }}</span><span id="cart-total">{{ text_items }}</span></a>
   {% else %}
-  <button type="button" data-toggle="dropdown" data-loading-text="{{ text_loading }}" class="btn btn-inverse btn-block btn-lg dropdown-toggle ccp-cart-trigger" aria-haspopup="true" aria-expanded="false"><i class="fa fa-shopping-cart"></i> <span id="cart-total">{{ text_items }}</span></button>
+  <button type="button" data-toggle="dropdown" data-loading-text="{{ text_loading }}" class="btn btn-inverse btn-block btn-lg dropdown-toggle ccp-cart-trigger" aria-haspopup="true" aria-expanded="false"><i class="fa fa-shopping-cart"></i> <span class="ccp-cart-mobile-label" aria-hidden="true">{{ text_cart_short }}</span><span id="cart-total">{{ text_items }}</span></button>
   {% if commerce_style == 'modern' %}
   <button type="button" class="ccp-cart-drawer-backdrop" tabindex="-1" aria-hidden="true"></button>
   <ul class="dropdown-menu pull-right ccp-cart-dropdown ccp-cart-modern" role="dialog" aria-modal="true" aria-label="{{ text_cart }}">
@@ -22,6 +22,7 @@
     </li>
     <li>
       <div class="ccp-mini-cart-summary">
+        {% if free_shipping %}<div class="ccp-free-ship{% if free_shipping.reached %} is-reached{% endif %}"><p class="ccp-free-ship-text">{{ free_shipping.message }}</p><div class="ccp-free-ship-bar" role="progressbar" aria-label="{{ free_shipping.message|e('html_attr') }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ free_shipping.percent }}"><span style="width:{{ free_shipping.percent }}%"></span></div></div>{% endif %}
         <div class="ccp-mini-cart-totals">{% for total in totals %}<div><span>{{ total.title }}</span><strong>{{ total.text }}</strong></div>{% endfor %}</div>
         <div class="ccp-cart-links{% if quick_checkout_enabled %} ccp-cart-links-single{% endif %}">{% if not quick_checkout_enabled %}<a href="{{ cart }}" class="btn btn-default"><i class="fa fa-shopping-cart"></i> {{ text_cart }}</a>{% endif %}<a href="{{ checkout }}" class="btn btn-primary"><i class="fa fa-check"></i> {{ text_checkout }}</a></div>
       </div>
@@ -62,6 +63,7 @@
     </li>
     <li>
       <div>
+        {% if free_shipping %}<div class="ccp-free-ship{% if free_shipping.reached %} is-reached{% endif %}"><p class="ccp-free-ship-text">{{ free_shipping.message }}</p><div class="ccp-free-ship-bar" role="progressbar" aria-label="{{ free_shipping.message|e('html_attr') }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ free_shipping.percent }}"><span style="width:{{ free_shipping.percent }}%"></span></div></div>{% endif %}
         <table class="table table-bordered">
           {% for total in totals %}
           <tr>
@@ -70,7 +72,7 @@
           </tr>
           {% endfor %}
         </table>
-        <div class="ccp-cart-links{% if quick_checkout_enabled %} ccp-cart-links-single{% endif %}">{% if not quick_checkout_enabled %}<a href="{{ cart }}"><i class="fa fa-shopping-cart"></i> <strong>{{ text_cart }}</strong></a>{% endif %}<a href="{{ checkout }}"><i class="fa fa-check"></i> <strong>{{ text_checkout }}</strong></a></div>
+        <div class="ccp-cart-links{% if quick_checkout_enabled %} ccp-cart-links-single{% endif %}">{% if not quick_checkout_enabled %}<a href="{{ cart }}" class="btn btn-default ccp-mini-cart-view"><i class="fa fa-shopping-cart" aria-hidden="true"></i> <strong>{{ text_cart }}</strong></a>{% endif %}<a href="{{ checkout }}" class="btn btn-primary ccp-mini-cart-checkout"><i class="fa fa-check" aria-hidden="true"></i> <strong>{{ text_checkout }}</strong></a></div>
       </div>
     </li>
     {% else %}

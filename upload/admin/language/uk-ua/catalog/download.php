@@ -1,4 +1,7 @@
 <?php
+$_['entry_download_search'] = 'Пошук файлу за назвою';
+$_['button_download_search'] = 'Пошук';
+$_['button_download_reset'] = 'Очистити';
 
 // Heading
 $_['heading_title']     = 'Файли для завантаження';
@@ -13,7 +16,7 @@ $_['text_upload']       = 'Файл завантажений';
 // Column
 $_['column_name']       = 'Назва';
 $_['column_date_added'] = 'Дата додавання';
-$_['column_action']     = 'Дія';
+$_['column_action']     = 'Дії';
 
 // Entry
 $_['entry_name']        = 'Назва';

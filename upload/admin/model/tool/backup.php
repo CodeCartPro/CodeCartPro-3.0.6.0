@@ -28,37 +28,15 @@ class ModelToolBackup extends Model {
 	}
 
 	public function backupToFile($tables, $path, $batch_size = 500) {
-		$available = array_flip($this->getTables());
-		$tables = is_array($tables) ? $tables : array();
-		$batch_size = max(50, min(2000, (int)$batch_size));
-		$handle = @fopen($path, 'wb');
-		if (!$handle) { throw new \RuntimeException('Unable to create database backup file.'); }
-
+		$backup = new \CodeCart\Core\SqlBackup($this->db);
 		try {
-			foreach ($tables as $table) {
-				$table = (string)$table;
-				if (!isset($available[$table]) || !preg_match('/^[A-Za-z0-9_]+$/', $table)) { continue; }
-				fwrite($handle, 'TRUNCATE TABLE `' . $table . '`;' . "\n\n");
-				$offset = 0;
-				do {
-					$query = $this->db->query("SELECT * FROM `" . $table . "` LIMIT " . (int)$offset . "," . (int)$batch_size);
-					$count = count($query->rows);
-					foreach ($query->rows as $result) {
-						$fields = array(); $values = array();
-						foreach ($result as $field => $value) {
-							$fields[] = '`' . str_replace('`', '``', $field) . '`';
-							if ($value === null) { $values[] = 'NULL'; } else {
-								$binary = (string)$value;
-								$values[] = $binary === '' ? "''" : '0x' . bin2hex($binary);
-							}
-						}
-						fwrite($handle, 'INSERT INTO `' . $table . '` (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $values) . ');' . "\n");
-					}
-					$offset += $count;
-				} while ($count === $batch_size);
-				fwrite($handle, "\n\n");
-			}
-		} finally { fclose($handle); }
+			$written = $backup->dump(is_array($tables) ? $tables : array(), $path, (int)$batch_size);
+			if ($written < 1 || !$backup->verify($path)) { throw new \RuntimeException('Database backup verification failed.'); }
+		} catch (\Throwable $e) {
+			@unlink($path);
+			throw $e;
+		}
+
 		return $path;
 	}
 

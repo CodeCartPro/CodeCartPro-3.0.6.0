@@ -8,6 +8,8 @@ $_['heading_title']          = 'Products';
 // Text
 $_['text_success']           = 'Success: You have modified products!';
 $_['text_list']              = 'Product List';
+$_['button_copy_and_edit'] = 'Copy and open';
+$_['text_products_per_page'] = 'Per page';
 $_['text_add']               = 'Add Product';
 $_['text_edit']              = 'Edit Product';
 $_['text_filter']            = 'Filter';
@@ -114,6 +116,7 @@ $_['help_main_category']     = 'Select main category';
 $_['help_noindex']           = 'Indexing in the search engines Google,  Bing and others';
 
 // Error
+$_['error_copy_product'] = 'The product could not be copied. Check whether the original still exists.';
 $_['error_warning']          = 'Warning: Please check the form carefully for errors!';
 $_['error_permission']       = 'Warning: You do not have permission to modify products!';
 $_['error_name']             = 'Product Name must be greater than 1 and less than 255 characters!';
@@ -151,7 +154,7 @@ $_['button_extra_tab_hidden'] = 'Hide the extra tab for selected products';
 $_['text_extra_tab_bulk_global_success'] = 'Extra tab mode changed to global for %s selected product(s).';
 $_['text_extra_tab_bulk_hidden_success'] = 'Extra tab hidden for %s selected product(s).';
 
-// CodeCart PRO RC86: compatibility-safe product taxonomy shortcuts.
+// CodeCart PRO compatibility-safe product taxonomy shortcuts.
 $_['text_attribute_quick_tools'] = 'Quick attribute workflow';
 $_['help_attribute_quick_tools'] = 'Create or open the native attribute manager in a new tab, then add the attribute through the normal product autocomplete. Product saving remains native.';
 $_['button_attribute_create'] = 'Create attribute';
@@ -170,7 +173,7 @@ $_['text_tax_display_gross_net'] = "Price incl. VAT + excl. VAT";
 $_['text_tax_display_gross_tax'] = "Price incl. VAT + VAT amount";
 $_['text_tax_display_net_gross'] = "Price excl. VAT + incl. VAT";
 
-// CodeCart PRO RC86: inherited purchase-area information blocks.
+// CodeCart PRO inherited purchase-area information blocks.
 $_['tab_purchase_blocks'] = 'Content blocks';
 $_['entry_purchase_block_mode'] = 'Content blocks';
 $_['text_purchase_block_inherit'] = 'Inherit from main / parent category';
@@ -269,3 +272,55 @@ $_['text_corner3'] = 'Bottom right';
 $_['entry_sticker'] = 'Promo stickers';
 $_['text_benefits'] = 'Benefits:';
 $_['error_tab'] = 'Enter a tab name';
+$_['button_quick_price_edit'] = 'Edit price';
+$_['button_quick_price_save'] = 'Save price';
+$_['button_quick_price_cancel'] = 'Cancel';
+$_['text_quick_price_saved'] = 'Price saved.';
+$_['error_quick_price_load'] = 'Failed to load price.';
+$_['error_quick_price_save'] = 'Failed to save price.';
+$_['error_quick_price_value'] = 'Enter a valid non-negative price (up to 4 decimal places).';
+$_['error_quick_price_disabled'] = 'Quick price editing is disabled.';
+$_['error_quick_price_request'] = 'Invalid price request.';
+$_['error_quick_price_not_found'] = 'Product not found.';
+$_['text_quick_on'] = 'On';
+$_['text_quick_off'] = 'Off';
+$_['text_quick_status_tooltip'] = 'Toggle product visibility on the storefront';
+$_['text_quick_index_tooltip'] = 'Allow or block search engine indexing of this product';
+$_['text_quick_quantity_edit'] = 'Edit stock quantity';
+$_['error_quick_quantity_value'] = 'Enter a whole stock quantity from 0 to 2,147,483,647.';
+$_['error_quick_field_value'] = 'Invalid value for product field.';
+$_['error_quick_field_conflict'] = 'This product has been changed elsewhere. Reload the page and try again.';
+$_['button_bulk_edit'] = 'Bulk edit';
+$_['button_bulk_undo'] = 'Undo last bulk edit';
+$_['button_bulk_apply'] = 'Apply to selected';
+$_['button_cancel'] = 'Cancel';
+$_['text_bulk_help'] = 'Applies to the products ticked in the list. Leave a field on "No change" to keep it.';
+$_['text_bulk_no_change'] = 'No change';
+$_['text_bulk_set'] = 'Set to';
+$_['text_bulk_percent'] = 'Change by percent (e.g. 10 or -5)';
+$_['text_bulk_amount'] = 'Add amount (e.g. 50 or -20)';
+$_['text_bulk_add'] = 'Add (negative to subtract)';
+$_['text_bulk_manufacturer'] = 'Manufacturer';
+$_['text_bulk_no_manufacturer'] = '- none -';
+$_['text_bulk_category'] = 'Category';
+$_['text_bulk_confirm'] = 'Apply this change to all selected products?';
+$_['text_bulk_undo_confirm'] = 'Revert the last bulk edit? Fields edited since then are kept.';
+$_['text_bulk_success'] = 'Bulk edit applied: %d of %d selected products changed.';
+$_['text_bulk_undo_success'] = 'Bulk edit reverted (%d values restored).';
+$_['error_bulk_value'] = 'Warning: the bulk edit value is not valid.';
+$_['error_bulk_selection'] = 'Warning: select from 1 to 1000 products.';
+$_['error_bulk_nothing'] = 'Warning: choose what to change.';
+$_['error_bulk_undo_none'] = 'Warning: there is no bulk edit to undo.';
+
+$_['button_bulk_category'] = 'Add or move to a category';
+$_['text_bulk_category_help'] = 'Applies to the products ticked in the list.';
+$_['text_bulk_category_filter'] = 'Find a category';
+$_['text_bulk_category_add'] = 'Add to the category (the products keep their current categories)';
+$_['text_bulk_category_move'] = 'Move: keep only this category';
+$_['text_bulk_category_move_confirm'] = 'All other categories of the selected products will be removed. Continue? You can undo it with the undo button for the last bulk change.';
+$_['error_bulk_category'] = 'Select a category.';
+$_['entry_condition'] = 'Product condition';
+$_['text_condition_new'] = 'New';
+$_['text_condition_refurbished'] = 'Refurbished';
+$_['text_condition_used'] = 'Used';
+$_['help_condition'] = 'The product condition shown to shoppers and sent to Google Merchant Center and structured data. Existing products default to New.';

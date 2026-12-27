@@ -5,13 +5,11 @@ final class GdprManager {
     private $registry;
     private $db;
     private $request;
-    private $log;
 
     public function __construct($registry) {
         $this->registry=$registry;
         $this->db=$registry->get('db');
         $this->request=$registry->get('request');
-        $this->log=$registry->get('log');
     }
 
     public function createRequest(int $customerId,string $email,string $type): array {
@@ -85,7 +83,7 @@ final class GdprManager {
     }
 
     public function exportCustomer(int $customerId): array {
-        $out=array('generated_at'=>date(DATE_ATOM),'customer'=>array(),'addresses'=>array(),'orders'=>array(),'order_products'=>array(),'order_options'=>array(),'returns'=>array(),'rewards'=>array(),'transactions'=>array(),'wishlist'=>array(),'ips'=>array(),'activities'=>array(),'history'=>array());
+        $out=array('generated_at'=>date(DATE_ATOM),'customer'=>array(),'order_products'=>array(),'order_options'=>array());
         $customer=$this->fetchRows('customer','customer_id',$customerId);
         if ($customer) {
             unset($customer[0]['password'],$customer[0]['salt'],$customer[0]['token'],$customer[0]['code']);
@@ -104,6 +102,7 @@ final class GdprManager {
             $ids=array_map(function($row){return (int)$row['order_id'];},$out['orders']);
             $idList=implode(',',array_filter($ids));
             if ($idList!=='') {
+                if ($this->tableExists('codecart_order_campaign')) { $out['order_campaigns']=$this->db->query("SELECT * FROM ".DB_PREFIX."codecart_order_campaign WHERE order_id IN (".$idList.")")->rows; }
                 $out['order_products']=$this->db->query("SELECT * FROM `".DB_PREFIX."order_product` WHERE order_id IN (".$idList.") ORDER BY order_product_id ASC")->rows;
                 if ($this->tableExists('order_option')) $out['order_options']=$this->db->query("SELECT * FROM `".DB_PREFIX."order_option` WHERE order_id IN (".$idList.") ORDER BY order_option_id ASC")->rows;
             }
@@ -135,6 +134,9 @@ final class GdprManager {
         if ($this->tableExists('customer_login') && $this->columnExists('customer_login','email')) {
             $this->db->query("DELETE FROM `".DB_PREFIX."customer_login` WHERE email='".$this->db->escape($originalEmail)."'");
         }
+        if ($this->tableExists('codecart_order_campaign')) {
+            $this->db->query("DELETE a FROM ".DB_PREFIX."codecart_order_campaign a JOIN `".DB_PREFIX."order` o ON o.order_id=a.order_id WHERE o.customer_id=".$customerId);
+        }
         $this->db->query("UPDATE `".DB_PREFIX."codecart_gdpr_request` SET email='".$this->db->escape($anonymous)."', status='processed', date_processed=NOW() WHERE request_id='".(int)$requestId."'");
         $this->audit($requestId,'admin',$adminId,'anonymize_customer','Orders and accounting records retained.');
         try { (new SystemNotification($this->registry))->resolve('gdpr.delete.'.(int)$requestId); } catch (\Throwable $e) {}
@@ -146,7 +148,7 @@ final class GdprManager {
     }
     private function audit(int $requestId,string $actorType,int $actorId,string $action,string $details): void {
         if (!$this->tableExists('codecart_gdpr_audit')) return;
-        $ip=function_exists('codecart_client_ip')?(string)codecart_client_ip((array)$this->request->server):(isset($this->request->server['REMOTE_ADDR'])?(string)$this->request->server['REMOTE_ADDR']:'');
+        $ip=(string)codecart_client_ip((array)$this->request->server);
         $this->db->query("INSERT INTO `".DB_PREFIX."codecart_gdpr_audit` SET request_id='".(int)$requestId."', actor_type='".$this->db->escape($actorType)."', actor_id='".(int)$actorId."', action='".$this->db->escape(substr($action,0,64))."', ip='".$this->db->escape($ip)."', details='".$this->db->escape(substr($details,0,1000))."', date_added=NOW()");
     }
     private function tableExists(string $table): bool {

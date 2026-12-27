@@ -1,4 +1,5 @@
 <?php
+$_['text_blog_quick_save_failed'] = 'Не удалось сохранить изменение. Проверьте права доступа и повторите попытку.';
 // CodeCart PRO ru-ru language pack. Missing keys fall back to en-gb.
 $_['heading_title'] = 'Статьи блога';
 $_['text_success'] = 'Настройки успешно изменены!';
@@ -12,6 +13,7 @@ $_['column_status'] = 'Статус';
 $_['column_noindex'] = 'Индексация';
 $_['column_action'] = 'Действия';
 $_['column_date_added'] = 'Дата добавления';
+$_['column_viewed'] = 'Просмотры';
 $_['entry_name'] = 'Название статьи';
 $_['entry_description'] = 'Текст статьи';
 $_['entry_meta_title'] = 'Мета-тег Title';
@@ -54,3 +56,14 @@ $_['error_unique'] = 'SEO URL должен быть уникальным!';
 $_['text_filter'] = 'Фильтр';
 $_['help_main_category'] = 'Выберите главную категорию';
 $_['text_keyword'] = 'Должен быть уникальным на всю систему, без пробелов и спецсимволов.';
+
+// Per-page Schema.org JSON-LD settings
+$_['entry_schema_type'] = 'Тип разметки Schema.org';
+$_['help_schema_type'] = 'Автоматически — BlogPosting. Article — для обычных редакционных статей, NewsArticle — для настоящих новостей. Без разметки отключает лишь тип статьи. Сохраняется обычной кнопкой.';
+$_['text_schema_auto'] = 'Автоматически';
+$_['text_schema_blogposting'] = 'Публикация блога (BlogPosting)';
+$_['text_schema_article'] = 'Статья (Article)';
+$_['text_schema_newsarticle'] = 'Новость (NewsArticle)';
+$_['text_schema_none'] = 'Без разметки этой страницы';
+
+$_['entry_filter_category'] = 'Категория';

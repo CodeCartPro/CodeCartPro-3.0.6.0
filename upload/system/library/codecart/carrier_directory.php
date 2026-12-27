@@ -406,14 +406,13 @@ class CodeCartCarrierDirectory {
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
             curl_setopt($ch, CURLOPT_ENCODING, '');
             curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type: application/json', 'Accept: application/json', 'User-Agent: CodeCart/' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.0')));
+            curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type: application/json', 'Accept: application/json', 'User-Agent: CodeCart/' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.1')));
             curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
             $raw = curl_exec($ch);
             $errno = curl_errno($ch);
             $error = curl_error($ch);
             $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
 
             if ($errno) {
                 $lastError = 'Nova Poshta network error #' . $errno . ': ' . $error;
@@ -449,7 +448,7 @@ class CodeCartCarrierDirectory {
             }
             if (isset($response['success']) && !$response['success']) {
                 $lastError = $messages !== '' ? $messages : 'Nova Poshta API returned success=false.';
-                $lower = function_exists('mb_strtolower') ? mb_strtolower($lastError, 'UTF-8') : strtolower($lastError);
+                $lower = mb_strtolower($lastError, 'UTF-8');
                 $rate = strpos($lower, 'too many requests') !== false || strpos($lower, 'to many requests') !== false;
                 if ($rate && $attempt < 3) { usleep(900000); continue; }
                 break;
@@ -596,7 +595,7 @@ class CodeCartCarrierDirectory {
             if (stripos((string)$header, 'User-Agent:') === 0) { $hasUserAgent = true; }
         }
         if (!$hasAccept) { $headers[] = 'Accept: application/json, text/plain, */*'; }
-        if (!$hasUserAgent) { $headers[] = 'User-Agent: CodeCart/' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.0') . ' (+https://codecartpro.com)'; }
+        if (!$hasUserAgent) { $headers[] = 'User-Agent: CodeCart/' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.1') . ' (+https://codecartpro.com)'; }
 
         $lastError = 'Carrier API request failed.';
         for ($attempt = 1; $attempt <= 3; $attempt++) {
@@ -618,7 +617,6 @@ class CodeCartCarrierDirectory {
             $errno = curl_errno($ch);
             $error = curl_error($ch);
             $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
 
             if ($errno) {
                 $lastError = 'Carrier API network error #' . $errno . ': ' . $error;

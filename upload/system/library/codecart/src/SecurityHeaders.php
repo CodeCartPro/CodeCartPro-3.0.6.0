@@ -2,12 +2,10 @@
 namespace CodeCart\Core;
 
 final class SecurityHeaders {
-    private $registry;
     private $config;
     private $response;
 
     public function __construct($registry) {
-        $this->registry = $registry;
         $this->config = $registry->get('config');
         $this->response = $registry->get('response');
     }
@@ -18,9 +16,22 @@ final class SecurityHeaders {
         // storefront header settings (payment widgets may legitimately frame the
         // storefront). Opt-out only via codecart_security_admin_frame_protection=0.
         $adminFrameProtection = $admin && (string)$this->config->get('codecart_security_admin_frame_protection') !== '0';
+
+        // Response::output() sends headers with replace=true, so a second Content-Security-Policy
+        // header would silently drop the first one; the enforced policy is sent as one value.
+        $enforcedPolicy = $this->enforcedPolicy();
         if ($adminFrameProtection) {
-            $this->response->addHeader('X-Frame-Options: SAMEORIGIN');
-            $this->response->addHeader("Content-Security-Policy: frame-ancestors 'self'");
+            // A configured complete ban must not be relaxed to same-origin framing.
+            $deny = preg_match("~(?:^|;)\\s*frame-ancestors\\s+'none'\\s*(?:;|$)~i", $enforcedPolicy) === 1;
+            $this->response->addHeader($deny ? 'X-Frame-Options: DENY' : 'X-Frame-Options: SAMEORIGIN');
+            $directives = array_filter(array_map('trim', explode(';', $enforcedPolicy)), function ($directive) {
+                return $directive !== '' && stripos($directive, 'frame-ancestors') !== 0;
+            });
+            $directives[] = $deny ? "frame-ancestors 'none'" : "frame-ancestors 'self'";
+            $enforcedPolicy = implode('; ', $directives);
+        }
+        if ($enforcedPolicy !== '') {
+            $this->response->addHeader('Content-Security-Policy: ' . $enforcedPolicy);
         }
 
         if (!(int)$this->config->get('codecart_security_headers_status')) {
@@ -52,7 +63,7 @@ final class SecurityHeaders {
             }
         }
 
-        if ((int)$this->config->get('codecart_security_csp_report_only_status')) {
+        if ($this->cspMode() === 'report') {
             $policy = $this->sanitizePolicy((string)$this->config->get('codecart_security_csp_report_only_policy'));
             if ($policy !== '') {
                 $this->response->addHeader('Content-Security-Policy-Report-Only: ' . $policy);
@@ -70,16 +81,23 @@ final class SecurityHeaders {
         }
     }
 
+    private function cspMode(): string {
+        if (!(int)$this->config->get('codecart_security_headers_status') || !(int)$this->config->get('codecart_security_csp_report_only_status')) {
+            return '';
+        }
+        return $this->config->get('codecart_security_csp_mode') === 'enforce' ? 'enforce' : 'report';
+    }
+
+    private function enforcedPolicy(): string {
+        return $this->cspMode() === 'enforce' ? $this->sanitizePolicy((string)$this->config->get('codecart_security_csp_report_only_policy')) : '';
+    }
+
     private function sanitizePolicy(string $value): string {
         $value = trim(str_replace(array("\r", "\n", "\0"), '', $value));
         return substr($value, 0, 4000);
     }
 
     private function isHttps(): bool {
-        if (function_exists('codecart_is_https')) {
-            return (bool)codecart_is_https();
-        }
-        $request = $this->registry->get('request');
-        return $request && !empty($request->server['HTTPS']) && strtolower((string)$request->server['HTTPS']) !== 'off';
+        return (bool)codecart_is_https();
     }
 }

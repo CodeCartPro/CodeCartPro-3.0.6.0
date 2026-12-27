@@ -91,7 +91,7 @@ class ControllerExtensionExtensionReport extends Controller {
 				$data['extensions'][] = array(
 					'code'      => $extension,
 					'name'       => $this->language->get('extension')->get('heading_title'),
-					'status'     => $this->config->get('report_' . $extension . '_status') ? $this->language->get('text_enabled') : $this->language->get('text_disabled'),
+					'status'     => $this->model_setting_extension->getDisplayStatus('report', $extension) ? $this->language->get('text_enabled') : $this->language->get('text_disabled'),
 					'sort_order' => $this->config->get('report_' . $extension . '_sort_order'),
 					'install'    => $this->url->link('extension/extension/report/install', 'user_token=' . $this->session->data['user_token'] . '&extension=' . $extension, true),
 					'uninstall'  => $this->url->link('extension/extension/report/uninstall', 'user_token=' . $this->session->data['user_token'] . '&extension=' . $extension, true),
@@ -105,12 +105,9 @@ class ControllerExtensionExtensionReport extends Controller {
 
 		// Track installation dates without fabricating dates for older extensions.
 		$install_dates = $this->model_setting_extension->getInstallDates('report');
-		$upload_dates = $this->model_setting_extension->getUploadDates('report');
 		foreach ($data['extensions'] as &$extension_row) {
 			$installed_at = $extension_row['installed'] && isset($install_dates[$extension_row['code']]) ? $install_dates[$extension_row['code']] : '';
-			$uploaded_at = isset($upload_dates[$extension_row['code']]) ? $upload_dates[$extension_row['code']] : '';
-			$extension_row['date_uploaded'] = $uploaded_at;
-			$extension_row['date_uploaded_label'] = $uploaded_at !== '' ? substr($uploaded_at, 0, 16) : '';
+			$extension_row['status_enabled'] = ($extension_row['status'] === $this->language->get('text_enabled'));
 			$extension_row['date_installed'] = $installed_at;
 			$extension_row['date_installed_label'] = $installed_at !== '' ? date('Y-m-d H:i', strtotime($installed_at)) : '';
 		}

@@ -15,10 +15,7 @@ class ControllerBlogCategory extends Controller {
         $disallow_params = array();
 
         if ($this->config->get('config_noindex_disallow_params')) {
-            $params = explode ("\r\n", $this->config->get('config_noindex_disallow_params'));
-            if(!empty($params)) {
-                $disallow_params = $params;
-            }
+            $disallow_params = explode("\r\n", $this->config->get('config_noindex_disallow_params'));
         }
 
 		if (isset($this->request->get['sort'])) {
@@ -39,8 +36,10 @@ class ControllerBlogCategory extends Controller {
 			$order = 'DESC';
 		}
 
-		if (isset($this->request->get['page'])) {
-			$page = max(1, (int)$this->request->get['page']);
+		$rawPage=$this->request->get['page']??null;
+        if ($rawPage!==null) { $this->request->get['page']=\CodeCart\Core\SeoPolicy::pageNumber($rawPage); }
+        if (isset($this->request->get['page'])) {
+			$page = \CodeCart\Core\SeoPolicy::pageNumber($this->request->get['page']);
 		} else {
 			$page = 1;
 		}
@@ -61,13 +60,13 @@ class ControllerBlogCategory extends Controller {
 			'href' => $this->url->link('common/home')
 		);
 		
-		$configblog_name = $this->config->get('configblog_name');
-		
-		if (!empty($configblog_name)) {
-			$name = $this->config->get('configblog_name');
-		} else {
-			$name = $this->language->get('text_blog');
-		}
+		require_once(DIR_SYSTEM . 'library/codecart/src/BlogLocaleSeo.php');
+		$name = \CodeCart\Core\BlogLocaleSeo::resolve(
+			$this->config,
+			(int)$this->config->get('config_language_id'),
+			'name',
+			$this->language->get('text_blog')
+		);
 		
 		$data['breadcrumbs'][] = array(
 			'text' => $name,
@@ -75,6 +74,7 @@ class ControllerBlogCategory extends Controller {
 		);
 
 		if (isset($this->request->get['blog_category_id'])) {
+			$this->request->get['blog_category_id'] = preg_replace('/[^0-9_]/', '', (string)$this->request->get['blog_category_id']);
 			$url = '';
 
 			if (isset($this->request->get['sort'])) {
@@ -88,8 +88,6 @@ class ControllerBlogCategory extends Controller {
 			if (isset($this->request->get['limit'])) {
 				$url .= '&limit=' . $this->request->get['limit'];
 			}
-
-			$blog_category_id = '';
 
 			$parts = explode('_', (string)$this->request->get['blog_category_id']);
 
@@ -200,6 +198,9 @@ class ControllerBlogCategory extends Controller {
 			$data['description'] = html_entity_decode($category_info['description'], ENT_QUOTES, 'UTF-8');
 			$data['description'] = $this->load->controller('common/codecart_form/shortcodes', array('html'=>$data['description'],'context'=>array('context_type'=>'blog_category','context_id'=>(int)$blog_category_id,'context_url'=>$this->url->link('blog/category','blog_category_id=' . (int)$blog_category_id,true))));
 			$data['configblog_review_status'] = $this->config->get('configblog_review_status');
+			$data['blog_show_date'] = $this->config->get('configblog_show_date') === null || (bool)$this->config->get('configblog_show_date');
+			$data['blog_show_reviews'] = $this->config->get('configblog_show_reviews') === null || (bool)$this->config->get('configblog_show_reviews');
+			$data['blog_show_views'] = $this->config->get('configblog_show_views') === null || (bool)$this->config->get('configblog_show_views');
 
 			$url = '';
 
@@ -219,22 +220,22 @@ class ControllerBlogCategory extends Controller {
 
 			$results = $this->model_blog_category->getCategories($blog_category_id);
 
-			foreach ($results as $result) {
-				
-				$filter_data = array(
-					'filter_blog_category_id'  => $result['blog_category_id'],
-					'filter_sub_category' => true
-				);
+			$article_counts = array();
+			if ($this->config->get('configblog_article_count')) {
+				$article_counts = $this->model_blog_article->getBlogCategoryArticleCounts(array_column($results, 'blog_category_id'), true);
+			}
 
+			foreach ($results as $result) {
 				$data['categories'][] = array(
-					'name'  => $result['name'] . ($this->config->get('configblog_article_count') ? ' (' . $this->model_blog_article->getTotalArticles($filter_data) . ')' : ''),
+					'name'  => $result['name'] . ($this->config->get('configblog_article_count') ? ' (' . (isset($article_counts[(int)$result['blog_category_id']]) ? (int)$article_counts[(int)$result['blog_category_id']] : 0) . ')' : ''),
 					'href'  => $this->url->link('blog/category', 'blog_category_id=' . $this->request->get['blog_category_id'] . '_' . $result['blog_category_id'] . $url)
 				);
 			}
 
 			$data['articles'] = array();
 
-			$article_data = array(
+			$limit=max(1,min(10000,(int)$limit));
+        $article_data = array(
 				'filter_blog_category_id' => $blog_category_id,
 				'sort'               => $sort,
 				'order'              => $order,
@@ -244,6 +245,7 @@ class ControllerBlogCategory extends Controller {
 			
 			
 			$article_total = $this->model_blog_article->getTotalArticles($article_data);
+        if ((new \CodeCart\Core\SeoPolicy($this->registry))->handlePagination('blog/category',$rawPage,(int)$article_total,(int)$limit)) { return; }
 
 			$results = $this->model_blog_article->getArticles($article_data);
 			
@@ -254,12 +256,6 @@ class ControllerBlogCategory extends Controller {
 					$image = $this->model_tool_image->resize($result['image'], $this->config->get('configblog_image_article_width'), $this->config->get('configblog_image_article_height'));
 				} else {
 					$image = $this->model_tool_image->resize('no_image.webp', $this->config->get('configblog_image_article_width'), $this->config->get('configblog_image_article_height'));
-				}
-
-				if ($this->config->get('configblog_review_status')) {
-					$rating = (int)$result['rating'];
-				} else {
-					$rating = false;
 				}
 
 				$data['articles'][] = array(

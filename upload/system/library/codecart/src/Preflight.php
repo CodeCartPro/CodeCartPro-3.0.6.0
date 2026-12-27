@@ -12,11 +12,13 @@ final class Preflight {
         $this->config = $registry->get('config');
     }
 
+    private function logFailure(string $context, \Throwable $e): void {
+        $log = $this->registry->get('log');
+        if ($log) { $log->write('Preflight ' . $context . ': ' . $e->getMessage()); }
+    }
+
     public function rows(): array {
         $rows = array();
-
-        $phpOk = version_compare(PHP_VERSION, '8.1.0', '>=') && version_compare(PHP_VERSION, '8.6.0', '<');
-        $this->row($rows, 'runtime.php', 'PHP', PHP_VERSION . ' / ' . PHP_SAPI, $phpOk ? 'ok' : 'error', 'Supported: PHP 8.1–8.5 in the WEB/FPM profile.');
 
         foreach (array(
             'mysqli' => extension_loaded('mysqli'),
@@ -50,22 +52,15 @@ final class Preflight {
             }
         }
 
-        $opcache = extension_loaded('Zend OPcache') && filter_var(ini_get('opcache.enable'), FILTER_VALIDATE_BOOLEAN);
-        $this->row($rows, 'runtime.opcache', 'OPcache', $opcache ? 'enabled' : 'disabled', $opcache ? 'ok' : 'warning', 'Recommended for production.');
-
-        foreach (array('memory_limit','upload_max_filesize','post_max_size','max_input_vars','max_execution_time') as $key) {
-            $this->row($rows, 'ini.' . $key, $key, (string)ini_get($key), 'info', 'Current WEB/FPM value.');
-        }
         $fileLimit = (int)$this->config->get('config_file_max_size');
         if ($fileLimit <= 0) { $fileLimit = \CodeCart\Core\UploadGuard::GENERIC_MAX_BYTES; }
         $this->row($rows, 'upload.store_limit', 'Store file upload limit', sprintf('%.1f MB', $fileLimit / 1048576), 'ok', 'Applied to customer/admin generic file uploads in addition to PHP limits.');
         $this->row($rows, 'upload.extension_limit', 'Extension installer limit', sprintf('%.0f MB', \CodeCart\Core\UploadGuard::EXTENSION_MAX_BYTES / 1048576), 'ok', 'Compressed .ocmod.zip limit; extracted archives also have entry/path safety limits.');
 
-        $displayErrors = filter_var(ini_get('display_errors'), FILTER_VALIDATE_BOOLEAN);
-        $this->row($rows, 'security.display_errors', 'display_errors', $displayErrors ? 'On' : 'Off', $displayErrors ? 'warning' : 'ok', 'Production should use Off with log_errors On.');
+        $rows = array_merge($rows, RuntimeDiagnostics::rows($this->config));
 
-        $https = function_exists('codecart_is_https') ? codecart_is_https((array)$this->registry->get('request')->server) : false;
-        $this->row($rows, 'http.https', 'HTTPS', $https ? 'active' : 'not detected', $https ? 'ok' : 'warning', 'Required for production checkout and secure cookies.');
+        $https = codecart_is_https((array)$this->registry->get('request')->server);
+        if (PHP_SAPI !== 'cli') { $this->row($rows, 'http.https', 'HTTPS', $https ? 'active' : 'not detected', $https ? 'ok' : 'warning', 'Required for production checkout and secure cookies.'); }
 
         foreach (array('storage'=>DIR_STORAGE,'cache'=>DIR_CACHE,'logs'=>DIR_LOGS,'image'=>DIR_IMAGE) as $name => $path) {
             $ok = is_dir($path) && is_writable($path);
@@ -93,10 +88,11 @@ final class Preflight {
             $count = (int)($bad->row['total'] ?? 0);
             $this->row($rows, 'db.modern', 'DB engine/charset', $count ? 'legacy tables: ' . $count : 'InnoDB / utf8mb4', $count ? 'warning' : 'ok', $count ? 'Use Database Modernizer only after a full backup.' : '');
 
-            $expected = defined('CODECART_BUILD') ? (string)CODECART_BUILD : '3.0.6.0';
+            // Package build and DB schema revision are independent.
+            $expected = (new SchemaRegistry($this->registry))->expectedVersion();
             $actual = trim((string)$this->config->get('codecart_core_schema_version'));
-            $schemaOk = $actual !== '' && $actual === $expected;
-            $this->row($rows, 'db.schema_version', 'Core schema version', $actual !== '' ? $actual : 'not recorded', $schemaOk ? 'ok' : 'warning', $schemaOk ? 'Schema version matches this build.' : 'Core schema version differs from this build. Run the migration check.');
+            $schemaOk = $expected !== '' && $actual !== '' && $actual === $expected;
+            $this->row($rows, 'db.schema_version', 'Core schema version', $actual !== '' ? $actual : 'not recorded', $schemaOk ? 'ok' : 'warning', $schemaOk ? 'Schema version matches the database schema manifest.' : 'Core schema version differs from the schema manifest. Run the migration check.');
 
             if ($this->tableExists('codecart_migration')) {
                 $migration = $this->db->query("SELECT migration,version,date_applied FROM `" . DB_PREFIX . "codecart_migration` WHERE scope='core' ORDER BY migration_id DESC LIMIT 1");
@@ -119,7 +115,7 @@ final class Preflight {
                     $this->row($rows, 'cron.health', 'Cron heartbeat', $last ?: 'never', $state, trim((string)$q->row['last_status'] . ' ' . (string)$q->row['last_message']));
                 }
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) { $this->logFailure('cron heartbeat', $e); }
 
         try {
             if ($this->tableExists('codecart_queue')) {
@@ -127,7 +123,7 @@ final class Preflight {
                 $count = (int)($q->row['total'] ?? 0);
                 $this->row($rows, 'queue.failed', 'Queue failed', $count, $count ? 'warning' : 'ok', $count ? 'Review Scheduler / Queue.' : '');
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) { $this->logFailure('queue', $e); }
 
         $mail = (string)$this->config->get('config_mail_engine');
         if ($mail === 'smtp') {
@@ -149,6 +145,19 @@ final class Preflight {
             $this->row($rows, 'disk.free', 'Disk free', sprintf('%.2f GB / %.1f%%', $free / 1073741824, $percent), $state, $state === 'ok' ? '' : 'Low disk space can break cache, image generation, logs and updates.');
         }
 
+        // Existing extension/image checks describe only the actual request SAPI.
+        foreach ($rows as &$row) {
+            if (preg_match('/^(runtime|ext|gd|ini)\./', $row['id'])) {
+                $context = RuntimeDiagnostics::context();
+                $row['component'] = strtoupper($context) . ' / ' . $row['component'];
+                $row['message'] = str_replace('WEB/FPM', strtoupper($context), $row['message']);
+                if ($context === 'cli') {
+                    $row['id'] = 'cli.' . $row['id'];
+                    if ($row['id'] === 'cli.runtime.opcache') { $row['state'] = 'info'; }
+                }
+            }
+        }
+        unset($row);
         return $rows;
     }
 

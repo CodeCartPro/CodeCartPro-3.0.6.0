@@ -4,7 +4,7 @@ class ControllerCommonFooter extends Controller {
 		$this->load->language('common/footer');
 
 		foreach (array(
-			'text_footer','text_project_support','text_support','text_report','text_report_title','text_report_intro','text_report_mail','text_report_gmail','text_report_outlook','text_report_copy','project_title','project_subtitle','project_intro','project_free_title','project_free_text',
+			'text_reset_filter','text_footer','text_project_support','text_support','text_report','text_report_title','text_report_intro','text_report_mail','text_report_gmail','text_report_outlook','text_report_copy','project_title','project_subtitle','project_intro','project_free_title','project_free_text',
 			'project_compat_title','project_compat_text','project_quality_title','project_quality_text','project_help_title','project_help_text',
 			'project_payment_title','project_payment_note','project_amount_any','project_temp','project_copy','project_qr','project_open','project_copied','project_crypto_title','project_crypto_note','project_resources_title',
 			'project_support_title','project_support_text','project_close','text_community','text_repository'
@@ -12,12 +12,90 @@ class ControllerCommonFooter extends Controller {
 			$data[$key] = $this->language->get($key);
 		}
 
-		$logged = $this->user->isLogged() && isset($this->request->get['user_token']) && ($this->request->get['user_token'] == $this->session->data['user_token']);
+		$logged = !$this->registry->get('codecart_mfa_pending') && $this->user->isLogged() && isset($this->request->get['user_token']) && ($this->request->get['user_token'] == $this->session->data['user_token']);
 
+		$data['environment_visible'] = $logged;
+		$data['text_codecart_release'] = $logged ? 'CodeCart PRO ' . VERSION : '';
+		$data['version'] = defined('VERSION') ? VERSION : '3.0.6.1';
+
+		// Lightweight diagnostic snapshot. No SQL, remote calls or extra assets
+		// are needed to render the footer on every administration page.
 		if ($logged) {
-			$data['text_codecart_release'] = 'CodeCart PRO ' . VERSION;
-		} else {
-			$data['text_codecart_release'] = '';
+			foreach (array(
+				'text_runtime_php', 'text_runtime_ioncube', 'text_runtime_not_installed',
+				'text_runtime_server_time', 'text_runtime_time_hint',
+				'text_runtime_memory', 'text_runtime_execution', 'text_runtime_unlimited',
+				'text_runtime_upload', 'text_runtime_post', 'text_runtime_timezone',
+				'text_runtime_sapi', 'text_runtime_db_driver', 'text_runtime_build',
+				'text_runtime_db_name', 'text_runtime_db_charset', 'text_runtime_db_collation',
+				'text_runtime_web_server', 'text_runtime_db_unknown'
+			) as $key) {
+				$data[$key] = $this->language->get($key);
+			}
+
+			$data['runtime_php_version'] = PHP_VERSION;
+			$ioncube = '';
+			if (function_exists('ioncube_loader_version')) {
+				$ioncube = (string)ioncube_loader_version();
+			} elseif (extension_loaded('ionCube Loader')) {
+				$ioncube = (string)phpversion('ionCube Loader');
+			}
+			$data['runtime_ioncube_version'] = $ioncube;
+			$data['runtime_server_time'] = date('d.m.Y H:i:s');
+			$data['runtime_server_time_iso'] = date('c');
+			$data['runtime_timezone'] = date_default_timezone_get();
+			$data['runtime_memory_limit'] = (string)ini_get('memory_limit');
+			$data['runtime_upload_limit'] = (string)ini_get('upload_max_filesize');
+			$data['runtime_post_limit'] = (string)ini_get('post_max_size');
+			$max_execution_time = (int)ini_get('max_execution_time');
+			$data['runtime_execution_limit'] = $max_execution_time > 0
+				? $max_execution_time . ' s' : $data['text_runtime_unlimited'];
+			$data['runtime_sapi'] = PHP_SAPI;
+			$data['runtime_db_driver'] = defined('DB_DRIVER') ? (string)DB_DRIVER : '';
+			$data['runtime_build'] = defined('CODECART_PACKAGE_BUILD') ? (string)CODECART_PACKAGE_BUILD : '';
+
+			// Read database details no more than once per five minutes per admin session.
+			// The footer must never break if the DB does not expose these variables.
+			$data['runtime_db_name'] = '';
+			$data['runtime_db_version'] = '';
+			$data['runtime_db_version_full'] = '';
+			$cache_key = 'codecart_footer_db_details';
+			$cached = isset($this->session->data[$cache_key]) && is_array($this->session->data[$cache_key])
+				? $this->session->data[$cache_key] : array();
+			if (!isset($cached['expires'], $cached['values']) || (int)$cached['expires'] < time() || !is_array($cached['values'])) {
+				$values = array('db_version' => '', 'db_charset' => '', 'db_collation' => '');
+				try {
+					$info = $this->db->query('SELECT VERSION() AS db_version, @@character_set_database AS db_charset, @@collation_database AS db_collation');
+					if (isset($info->row) && is_array($info->row)) {
+						foreach ($values as $name => $unused) {
+							$values[$name] = isset($info->row[$name]) ? (string)$info->row[$name] : '';
+						}
+					}
+				} catch (\Throwable $e) {
+					// A diagnostic label must not affect the admin page or log on every request.
+				}
+				$cached = array('expires' => time() + 300, 'values' => $values);
+				$this->session->data[$cache_key] = $cached;
+			}
+			$values = $cached['values'];
+			$version = isset($values['db_version']) ? trim((string)$values['db_version']) : '';
+			if ($version !== '') {
+				$data['runtime_db_name'] = stripos($version, 'mariadb') !== false ? 'MariaDB' : 'MySQL';
+				$data['runtime_db_version_full'] = substr($version, 0, 120);
+				$data['runtime_db_version'] = preg_match('/^[0-9]+(?:\.[0-9]+){1,2}/', $version, $match) ? $match[0] : $data['runtime_db_version_full'];
+			}
+			$data['runtime_db_charset'] = isset($values['db_charset']) ? (string)$values['db_charset'] : '';
+			$data['runtime_db_collation'] = isset($values['db_collation']) ? (string)$values['db_collation'] : '';
+			$server_software = isset($this->request->server['SERVER_SOFTWARE']) ? (string)$this->request->server['SERVER_SOFTWARE'] : '';
+            // Show the web-server product only, not version/build details.
+            $data['runtime_web_server'] = '';
+            if (preg_match('/(?:^|[\s(])(Apache|nginx|OpenResty|LiteSpeed|OpenLiteSpeed|Caddy|lighttpd|Microsoft-IIS)(?:\/[0-9.]+|[\s)]|$)/i', $server_software, $server_match)) {
+                $labels = array('apache' => 'Apache', 'nginx' => 'Nginx', 'openresty' => 'OpenResty',
+                    'litespeed' => 'LiteSpeed', 'openlitespeed' => 'OpenLiteSpeed', 'caddy' => 'Caddy',
+                    'lighttpd' => 'lighttpd', 'microsoft-iis' => 'Microsoft IIS');
+                $data['runtime_web_server'] = $labels[strtolower($server_match[1])];
+            }
+
 		}
 
 		$data['project_support_enabled'] = $logged;
@@ -106,7 +184,7 @@ class ControllerCommonFooter extends Controller {
 			array('icon' => 'fa-envelope', 'name' => $this->language->get('project_link_support'), 'value' => 'support@codecartpro.com', 'url' => 'mailto:support@codecartpro.com')
 		);
 
-		$data['modern_assets'] = method_exists($this->document, 'getAssets') ? $this->document->getAssets('footer') : array();
+		$data['modern_assets'] = $this->document->getAssets('footer');
 
 		return $this->load->view('common/footer', $data);
 	}

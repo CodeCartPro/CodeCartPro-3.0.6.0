@@ -34,12 +34,17 @@ $_['library_autoload']   = array();
 $_['action_pre_action']  = array(
 	'startup/session',
 	'startup/startup',
+	// Recover optional theme settings after the legacy startup/OCMOD has run.
+	'startup/codecart_compatibility',
 	'startup/security_headers',
 	'startup/device_authorization',
 	'startup/error',
 	'startup/event',
 	'startup/maintenance',
-	'startup/seo_url'
+	'startup/seo_url',
+	// Needs the route decoded from SEO URLs; must run before any page renders its header.
+	'startup/startup/cartRecovery',
+	'startup/codecart_ai_ready'
 );
 
 // Action Events
@@ -54,6 +59,8 @@ $_['action_event'] = array(
 		500  => 'event/theme',
 		998  => 'event/language',
 	),
+	'view/common/header/before' => array(999 => 'startup/codecart_compatibility/normalizeThemeLinks'),
+	'view/common/footer/before' => array(999 => 'startup/codecart_compatibility/normalizeThemeLinks'),
 	'language/*/after' => array(
 		'event/translation'
 	),

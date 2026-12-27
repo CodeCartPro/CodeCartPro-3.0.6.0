@@ -1,0 +1,96 @@
+/* CodeCart PRO admin motion: no runtime dependencies, no storefront effects.
+ * All effects use opacity / transform or paint-only transitions.
+ * Disabled by Appearance setting or system reduced-motion preference.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-ccp-motion="balanced"] #content .btn,
+  html[data-ccp-motion="balanced"] #header .btn,
+  html[data-ccp-motion="balanced"] #header .nav > li > a {
+    transition: background-color 160ms ease, border-color 160ms ease,
+                color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  }
+  html[data-ccp-motion="balanced"] #content .btn:not(:disabled):not(.disabled):hover {
+    transform: translateY(-1px);
+  }
+  html[data-ccp-motion="balanced"] #content .btn:not(:disabled):not(.disabled):active {
+    transform: translateY(0);
+  }
+  html[data-ccp-motion="balanced"] #content .table > tbody > tr {
+    transition: background-color 180ms ease;
+  }
+  html[data-ccp-motion="balanced"] #content .fa,
+  html[data-ccp-motion="balanced"] #content .fas,
+  html[data-ccp-motion="balanced"] #content .far,
+  html[data-ccp-motion="balanced"] #content .fa-solid,
+  html[data-ccp-motion="balanced"] #menu .fa {
+    transition: transform 180ms ease, color 180ms ease;
+  }
+  html[data-ccp-motion="balanced"] #content [aria-expanded="true"] > .fa-angle-down,
+  html[data-ccp-motion="balanced"] #content [aria-expanded="true"] > .fa-chevron-down {
+    transform: rotate(180deg);
+  }
+  html[data-ccp-motion="balanced"] #content .alert,
+  html[data-ccp-motion="balanced"] .ccp-toast,
+  html[data-ccp-motion="balanced"] .alert-dismissible {
+    animation: ccp-admin-fade-in 170ms ease-out both;
+  }
+  html[data-ccp-motion="balanced"] .modal.in .modal-dialog {
+    animation: ccp-admin-dialog-in 170ms ease-out both;
+  }
+  html[data-ccp-motion="balanced"] #menu .collapse,
+  html[data-ccp-motion="balanced"] #menu .collapsing {
+    transition-duration: 180ms;
+  }
+  html[data-ccp-motion="balanced"] #content .progress-bar {
+    transition: width 220ms ease;
+  }
+}
+@keyframes ccp-admin-fade-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ccp-admin-dialog-in {
+  from { opacity: 0; transform: translateY(7px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Accessible motion toggle in Appearance. No JavaScript or external assets. */
+#tab-appearance .ccp-motion-switch { display:inline-flex; align-items:center; gap:11px; cursor:pointer; font-weight:400; margin:5px 0; position:relative; }
+#tab-appearance .ccp-motion-switch input[type="checkbox"] { position:absolute; width:1px; height:1px; opacity:0; margin:0; }
+#tab-appearance .ccp-motion-switch-track { display:inline-block; flex:none; position:relative; width:38px; height:22px; border-radius:20px; background:#a6aebb; border:1px solid rgba(0,0,0,.10); }
+#tab-appearance .ccp-motion-switch-track::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+#tab-appearance .ccp-motion-switch input:checked + .ccp-motion-switch-track { background:#1477cf; }
+#tab-appearance .ccp-motion-switch input:checked + .ccp-motion-switch-track::after { transform:translateX(16px); }
+#tab-appearance .ccp-motion-switch input:focus-visible + .ccp-motion-switch-track { outline:2px solid #1477cf; outline-offset:3px; }
+@media (prefers-reduced-motion: no-preference) {
+  #tab-appearance .ccp-motion-switch-track { transition:background-color 160ms ease; }
+  #tab-appearance .ccp-motion-switch-track::after { transition:transform 160ms ease; }
+}
+
+/* Feedback only after a confirmed server save. Limited to a row, 2.8 seconds. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-ccp-motion="balanced"] #content .table > tbody > tr.ccp-motion-row-saved > td,
+  html[data-ccp-motion="balanced"] #content .table > tbody > tr.ccp-motion-row-saved > th {
+    animation: ccp-admin-row-saved 2800ms ease-out 1 both;
+  }
+  html[data-ccp-motion="balanced"] #content .ccp-qpf-pending .ccp-qpf-toggle-track,
+  html[data-ccp-motion="balanced"] #content .ccp-qpf-pending i.fa,
+  html[data-ccp-motion="balanced"] #content .ccp-qpe-saving i.fa,
+  html[data-ccp-motion="balanced"] #content .ccp-qpf-pending i.fas,
+  html[data-ccp-motion="balanced"] #content .ccp-qpe-saving i.fas {
+    animation: ccp-admin-icon-pulse 760ms ease-in-out infinite;
+  }
+  html[data-ccp-motion="balanced"] #content button:disabled .fa-spinner,
+  html[data-ccp-motion="balanced"] #content button:disabled .fa-arrows-rotate {
+    animation: ccp-admin-icon-rotate 900ms linear infinite;
+  }
+}
+@keyframes ccp-admin-row-saved {
+  0%, 15% { background-color: rgba(35, 168, 92, .24); }
+  100% { background-color: transparent; }
+}
+@keyframes ccp-admin-icon-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: .68; }
+}
+@keyframes ccp-admin-icon-rotate { to { transform: rotate(360deg); } }

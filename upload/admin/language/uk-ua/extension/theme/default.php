@@ -49,7 +49,7 @@ $_['error_image_compare']              = 'Необхідно встановит�
 $_['error_image_wishlist']             = 'Необхідно встановити розмір зображень в закладках';
 $_['error_image_cart']                 = 'Необхідно встановити розмір зображень товарів в кошику';
 $_['error_image_location']             = 'Необхідно встановити розмір зображення магазину';
-// CodeCart PRO RC25 appearance
+// CodeCart PRO appearance
 $_['text_appearance'] = 'Вигляд';
 $_['text_storefront_modes'] = 'Режими вітрини та сумісність';
 $_['entry_accent_color'] = 'Акцентний колір';
@@ -142,14 +142,16 @@ $_['help_border_radius'] = 'Основне заокруглення карток
 $_['entry_datetimepicker_theme'] = 'Тема календаря';
 $_['help_datetimepicker_theme'] = 'Світле, темне або системне оформлення вбудованого календаря та вибору часу. За замовчуванням використовується системна тема: календар автоматично відповідає світлій або темній темі магазину.';
 $_['entry_gallery_engine'] = 'Галерея зображень';
-$_['help_gallery_engine'] = 'PhotoSwipe 5.4.4 — сучасна галерея з жестами та масштабуванням. Magnific Popup 1.2.0 залишено для сумісності.';
+$_['help_gallery_engine'] = 'PhotoSwipe 5.4.4 — вбудована галерея з жестами та масштабуванням.';
 $_['entry_header_phone'] = 'Телефон у шапці';
 $_['help_header_phone'] = 'Показує у шапці телефон, вказаний у налаштуваннях магазину.';
 $_['entry_header_email'] = 'Email у шапці';
 $_['help_header_email'] = 'Показує у шапці email, вказаний у налаштуваннях магазину.';
 
-$_['entry_h1_color'] = 'Колір заголовків H1';
-$_['help_h1_color'] = 'Окремий колір для заголовків H1. Якщо не задано, використовується базовий колір заголовків.';
+$_['entry_h1_color'] = 'Колір H1 у світлій темі';
+$_['entry_h1_dark_color'] = 'Колір H1 у темній темі';
+$_['help_h1_color'] = 'Залиште поле порожнім, щоб заголовки сторінок використовували акцентний колір вітрини.';
+$_['help_h1_dark_color'] = 'Залиште поле порожнім, щоб використовувати стандартний колір H1 для темної теми.';
 $_['entry_h2_color'] = 'Колір заголовків H2';
 $_['help_h2_color'] = 'Окремий колір для заголовків H2. Якщо не задано, використовується базовий колір заголовків.';
 
@@ -167,7 +169,7 @@ $_['help_product_extra_tab_status'] = 'Показує одну спільну д
 $_['entry_product_extra_tab_title'] = 'Назва вкладки';
 $_['entry_product_extra_tab_content'] = 'Вміст вкладки';
 
-// CodeCart PRO RC86: header navigation modes and selected information pages.
+// CodeCart PRO header navigation modes and selected information pages.
 $_['entry_header_menu_mode'] = 'Меню категорій у шапці';
 $_['help_header_menu_mode'] = 'Горизонтальне показує категорії в один ряд. Вертикальне залишає одну кнопку «Каталог» і відкриває компактне багаторівневе меню, що не розтягує шапку на кілька рядків.';
 $_['text_header_menu_horizontal'] = 'Горизонтальне меню';
@@ -186,7 +188,7 @@ $_['help_option_image_switch_status'] = 'Якщо увімкнено, вибір
 $_['entry_purchase_blocks_status'] = 'Контентні блоки каталогу';
 $_['help_purchase_blocks_status'] = 'Головний перемикач контентних блоків для товарів і категорій: інформація, таблиці, розміри, кольори та форми. На новому встановленні увімкнений; без створених блоків нічого не виводить. Існуючі товари, опції та характеристики не змінюються.';
 
-// CodeCart PRO RC87: flexible header menu.
+// CodeCart PRO flexible header menu.
 $_['text_menu_products'] = "Товари";
 $_['entry_header_products'] = "Додаткові товари в меню";
 $_['help_header_products'] = "Знайдіть і додайте окремі товари до навігації. Товар залишається штатним товаром OpenCart.";

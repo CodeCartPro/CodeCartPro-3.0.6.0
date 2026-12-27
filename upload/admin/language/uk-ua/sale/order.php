@@ -1,4 +1,5 @@
 <?php
+$_['text_order_unread'] = 'Нове непереглянуте замовлення';
 
 // Heading
 $_['heading_title']              = 'Замовлення';
@@ -64,24 +65,28 @@ $_['text_picklist']              = 'Примітка';
 // Column
 $_['column_order_id']            = '№ замовлення';
 $_['column_customer']            = 'Покупець';
+$_['column_telephone'] = 'Телефон';
 $_['column_status']              = 'Статус';
 $_['column_date_added']          = 'Дата додавання';
 $_['column_date_modified']       = 'Дата оновлення';
-$_['column_total']               = 'Разом';
+$_['column_total']               = 'Сума';
 $_['column_product']             = 'Товар';
 $_['column_model']               = 'Модель';
 $_['column_quantity']            = 'Кількість';
-$_['column_price']               = 'Ціна за одиницю товару';
+$_['column_price']               = 'Ціна';
 $_['column_comment']             = 'Коментар';
 $_['column_notify']              = 'Покупець повідомлений';
 $_['column_location']            = 'Розташування';
 $_['column_reference']           = 'Посилання';
-$_['column_action']              = 'Дія';
+$_['column_action']              = 'Дії';
 $_['column_weight']              = 'Вага товару';
 
 // Entry
 $_['entry_store']                = 'Магазин';
 $_['entry_customer']             = 'Покупець';
+$_['entry_filter_customer_id']   = 'Обліковий запис клієнта';
+$_['text_remove_customer_filter'] = 'Прибрати фільтр за обліковим записом';
+$_['text_invalid_customer_filter'] = 'Некоректний ID клієнта';
 $_['entry_customer_group']       = 'Група покупців';
 $_['entry_firstname']            = 'Ім’я';
 $_['entry_lastname']             = 'Прізвище';
@@ -119,7 +124,7 @@ $_['entry_coupon']               = 'Купон';
 $_['entry_voucher']              = 'Подарунковий сертифікат';
 $_['entry_reward']               = 'Бонусні бали';
 $_['entry_order_id']             = '№ замовлення';
-$_['entry_total']                = 'Разом';
+$_['entry_total']                = 'Сума';
 $_['entry_date_added']           = 'Дата додавання';
 $_['entry_date_modified']        = 'Дата оновлення';
 
@@ -139,6 +144,7 @@ $_['error_filesize'] = 'Розмір файлу перевищує дозвол�
 $_['button_export_orders'] = 'Експорт замовлень';
 $_['entry_date_start'] = 'Дата від';
 $_['entry_date_end'] = 'Дата до';
+$_['entry_order_older_than_day'] = 'Створено понад 24 години тому';
 $_['help_export_date'] = 'Діапазон дат використовується для списку замовлень та експорту CSV.';
 $_['error_export_date'] = 'Невірний діапазон дат для експорту.';
 $_['text_products'] = 'Товари';
@@ -148,3 +154,26 @@ $_['text_shipping_total'] = 'Вартість доставки';
 $_['text_tax_total'] = 'Податки';
 $_['text_discount_total'] = 'Знижки / кредити';
 $_['text_ip_add'] = 'Додати ваш IP (%s) до списку дозволених API';
+
+$_['column_image'] = 'Фото';
+$_['text_copy'] = 'Копіювати';
+$_['text_copied'] = 'Скопійовано';
+$_['text_copy_order_number'] = 'Скопіювати номер замовлення';
+$_['text_copy_phone'] = 'Скопіювати телефон';
+$_['text_order_copy_error'] = 'Не вдалося скопіювати номер замовлення. Виділіть і скопіюйте його вручну.';
+$_['entry_total_min'] = 'Сума від';
+$_['entry_total_max'] = 'Сума до';
+$_['entry_order_product_search'] = 'Товар / модель / SKU';
+$_['entry_filter_email'] = 'Email';
+$_['entry_filter_phone'] = 'Телефон (лише цифри)';
+$_['text_order_preview'] = 'Показати товари';
+$_['text_order_preview_loading'] = 'Завантаження...';
+$_['text_order_preview_empty'] = 'У замовленні немає товарів';
+$_['text_order_preview_error'] = 'Не вдалося завантажити склад замовлення';
+$_['help_order_phone'] = 'Від 4 цифр; точні номери вище за часткові. Від 9 цифр підтримуються одна помилка у цифрі або перестановка сусідніх цифр.';
+
+// The compact order-list badge counts units (SUM(quantity)); tooltip also shows product lines.
+$_['text_order_product_count'] = 'Товарів у замовленні: %d шт., товарних позицій: %d';
+$_['text_order_units_label'] = 'шт.';
+
+$_['text_reset_filter'] = 'Скинути фільтр';

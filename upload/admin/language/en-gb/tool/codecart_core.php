@@ -1,4 +1,7 @@
 <?php
+$_['schema_type_database_default'] = 'Database default';
+$_['schema_meaning_database_default'] = 'The default charset/collation of the selected database differs from utf8mb4_unicode_ci. Existing tables are checked separately.';
+$_['schema_action_database_default'] = 'After a full backup, use Safe repair to change only the database default; existing tables and their data remain unchanged.';
 $_['heading_title'] = 'Core / Compatibility';
 $_['text_home'] = 'Home';
 $_['text_runtime'] = 'Runtime';
@@ -86,75 +89,32 @@ $_['entry_security_audit_retention'] = 'Audit retention, days';
 $_['entry_totp'] = 'Authenticator MFA (TOTP)';
 $_['entry_security_headers'] = 'Security headers';
 $_['entry_frame_options'] = 'Frame protection';
+$_['text_frame_sameorigin'] = 'Allow only the same origin (SAMEORIGIN)';
+$_['text_frame_deny'] = 'Block all frame embedding (DENY)';
 $_['entry_permissions_policy'] = 'Permissions-Policy';
-$_['entry_csp_report_only'] = 'CSP Report-Only';
 $_['entry_hsts'] = 'HSTS';
 $_['text_totp_enabled'] = 'TOTP enabled';
 $_['text_totp_disabled'] = 'TOTP disabled';
-$_['text_totp_setup'] = 'A new TOTP secret was generated. Add it to your authenticator and confirm with a current code.';
-$_['text_totp_secret'] = 'Secret';
-$_['text_totp_uri'] = 'Authenticator URI';
-$_['text_totp_code'] = 'Authenticator or recovery code';
-$_['text_totp_recovery'] = 'Recovery codes — save them now; they are shown only once';
 $_['text_security_audit'] = 'Security audit';
 $_['text_login_protection_help'] = 'Rate-limits failed administrator logins by username + IP and separately by source IP. It does not let another IP globally lock an administrator account.';
 $_['text_security_headers_help'] = 'Safe headers are managed in Core. CSP is Report-Only first; HSTS is sent only over HTTPS.';
 $_['text_hsts_help'] = 'Enable only after the whole domain and required subdomains are permanently HTTPS.';
-$_['button_totp_prepare'] = 'Set up TOTP';
-$_['button_totp_enable'] = 'Enable TOTP';
-$_['button_totp_disable'] = 'Disable TOTP';
-$_['button_copy'] = 'Copy';
-$_['error_totp_prepare'] = 'Start TOTP setup first.';
 
 $_['entry_nosniff'] = 'MIME sniffing protection';
-$_['entry_referrer_policy'] = 'Referrer-Policy';
-$_['entry_csp_policy'] = 'CSP Report-Only policy';
-$_['text_csp_report_only_help'] = 'Report-Only records policy violations without blocking legacy inline scripts. Enable enforcement only after reviewing reports.';
+$_['entry_referrer_policy'] = 'Referrer policy (Referrer-Policy)';
 
 $_['text_about'] = 'About System';
-$_['text_about_overview'] = 'Overview';
 $_['text_about_requirements'] = 'Server requirements';
-$_['text_about_changes'] = 'What changed';
-$_['text_about_comparison'] = 'Comparison';
-$_['text_about_comparison_note'] = 'In addition to the components listed in the table, CodeCart PRO includes many smaller improvements and fixes: SEO URL generation, image sorting and drag-and-drop, centralized spam protection, cleaner numeric values without redundant zeros, custom UI components, catalog import/export, abandoned carts, enhanced forms, additional blocks, and many other catalog, checkout, admin and system-tool improvements.';
-$_['text_about_future'] = 'Forward architecture';
-$_['text_about_fixed'] = 'Fixed';
-$_['text_about_improved'] = 'Improved';
-$_['text_about_security'] = 'Security';
 $_['text_required'] = 'Required';
 $_['text_recommended'] = 'Recommended';
-$_['text_current'] = 'Current state';
-$_['text_supported'] = 'Supported';
 $_['text_not_supported'] = 'Not supported';
-$_['text_added'] = 'Added';
-$_['text_updated'] = 'Updated';
-$_['text_removed_runtime'] = 'Removed from Core runtime';
-$_['text_legacy'] = 'Legacy compatibility';
-$_['text_builtin'] = 'Built in';
-$_['text_server_profile'] = 'WEB/FPM profile';
 $_['text_server_requirements_help'] = 'These checks apply to the PHP profile serving the website. CLI used by Cron must be checked separately.';
-$_['text_platform'] = 'Component / capability';
 $_['text_component'] = 'Component';
-$_['text_benefit'] = 'Benefit';
 $_['text_codecart_website'] = 'CodeCart PRO website';
-$_['text_about_legacy_title'] = 'Legacy + Modern Core';
-$_['text_about_legacy_value'] = 'MVC-L + PSR-4';
-$_['text_about_legacy_help'] = 'Legacy modules remain compatible while new modules can use the modern layer.';
-$_['text_about_security_value'] = 'TOTP · Audit · Anti-Spam';
-$_['text_about_security_help'] = 'Protection for sign-in, public forms, sessions, installer and system operations.';
-$_['text_about_server_value'] = 'WEB/FPM + CLI';
-$_['text_about_server_help'] = 'Preflight checks the real server profile without keeping phpinfo.php public.';
-$_['text_about_modern_title'] = 'Modern Extensions';
-$_['text_about_modern_value'] = 'Services · Queue · API';
-$_['text_about_modern_help'] = 'Foundation for new extensions without breaking the OpenCart 3 compatibility layer.';
-$_['about_fixed_items'] = array('PHP 8.1–8.5: critical Core incompatibilities and deprecated calls were addressed.','MySQLi/PDO, sessions, File Manager, OCMOD, SMTP/cron and language-aware SEO URLs were hardened.','URL duplicates, page=1, canonical, sitemap/blog and GD/FPM failure modes were corrected.','UPDATE does not remove third-party payments, CRM/1C integrations, tables or modules.');
-$_['about_improved_items'] = array('InnoDB + utf8mb4 for fresh installs; Schema Registry for safer upgrades.','WebP/AVIF, batch image upload and upload filename normalization.','Redis/APCu/Memcached/File cache, Scheduler, Queue, Preflight and System Notification Center.','Modernized admin/default theme while retaining Bootstrap 3/FA4 for Legacy modules.');
-$_['about_security_items'] = array('password_hash/password_verify, hardened sessions, rate limiting and login audit.','TOTP MFA, unknown-device authorization, GDPR and Cookie Consent.','Safer ZIP extension extraction, DOM preflight before OCMOD refresh, hardened File Manager.','Security Headers Manager: nosniff, Referrer-Policy, optional HSTS and CSP Report-Only.');
-$_['about_future_items'] = array('Legacy Core keeps MVC-L, Registry, Loader, legacy routes, OCMOD, Events, jQuery, Bootstrap 3 and FA4.','Modern Core adds PSR-4, Services, Repositories, Manifest, Migrations, Queue, Scheduler, Assets, API and Webhooks.','Extension Points allow new modules to extend the system without XML-patching controllers and Twig.','This allows long-term modernization without breaking the OpenCart 3 extension ecosystem.');
 
 $_['text_icons'] = 'Icons';
 $_['text_icon_search'] = 'Search icon name';
-$_['text_icon_help'] = 'Font Awesome 6.7.2 + FA4 compatibility catalog and CodeCart PRO aliases. Click an icon to copy its CSS class.';
+$_['text_icon_help'] = 'Font Awesome 7.3.1 + FA4 compatibility catalog and CodeCart PRO aliases. Click an icon to copy its CSS class.';
 
 $_['text_modern_social_icons'] = 'Modern social icons';
 
@@ -175,7 +135,7 @@ $_['diag_unknown'] = 'unknown';
 $_['diag_never'] = 'never';
 $_['diag_not_configured'] = 'not configured';
 $_['diag_check_failed'] = 'check failed';
-$_['diag_msg_php'] = 'Supported: PHP 8.1–8.5 in the WEB/FPM profile.';
+$_['diag_msg_php'] = 'Supported: PHP 8.2–8.6 in the WEB/FPM profile.';
 $_['diag_msg_required_ext'] = 'Required WEB/FPM extension.';
 $_['diag_msg_required_image'] = 'Required image format.';
 $_['diag_msg_avif'] = 'Recommended for native AVIF support.';
@@ -224,13 +184,14 @@ $_['schema_type_external_column'] = 'External column';
 $_['schema_type_external_index'] = 'External index';
 $_['schema_msg_missing_table'] = 'Missing table';
 $_['schema_msg_missing_column'] = 'Missing column';
+$_['schema_msg_type_comparison'] = 'Current type: %s; expected: %s';
 $_['schema_msg_missing_index'] = 'Missing index';
 $_['schema_msg_missing_unique_index'] = 'Missing unique index';
 $_['schema_msg_external_table'] = 'Additional table (third-party/custom); informational only';
 $_['schema_msg_external_column'] = 'Additional column (third-party/custom); informational only';
 $_['schema_msg_external_index'] = 'Additional index (third-party/custom); informational only';
 
-// RC47 Schema Registry guidance and explicit safe repair
+// Schema Registry guidance and explicit safe repair
 $_['button_schema_safe_fix'] = 'Fix safe schema issues';
 $_['text_schema_safe_fix_help'] = 'The table below now explains what each finding means and what to do. The repair button only handles engine/charset mismatches and missing non-unique indexes. Missing tables, columns, type changes and unique indexes remain manual to protect data and module compatibility.';
 $_['text_schema_backup_warning'] = 'Before any database repair, make a full backup of the database and site files. ALTER TABLE can lock large tables and should be run during low traffic.';
@@ -270,7 +231,7 @@ $_['text_icon_development'] = 'Development';
 $_['text_icon_other'] = 'Other';
 $_['text_icon_copied'] = 'Copied';
 $_['text_icon_usage'] = 'The copied class can be used in Twig/HTML, for example <i class="fa-solid fa-cart-shopping"></i>. Brand icons use the standard Font Awesome 6 syntax, for example <i class="fa-brands fa-x-twitter"></i>.';
-// CodeCart PRO RC61 retention controls
+// CodeCart PRO retention controls
 $_['entry_gdpr_retention'] = 'GDPR history retention, days';
 $_['text_gdpr_retention_help'] = 'Only old processed or superseded requests are removed automatically. Active pending/confirmed requests are never removed by retention cleanup.';
 $_['text_retention_auto'] = 'Automatic cleanup, days';
@@ -278,18 +239,33 @@ $_['button_cleanup_old'] = 'Clean old records';
 $_['text_cleanup_done'] = 'Old records removed: %d';
 $_['text_cleanup_confirm'] = 'Clean records older than the configured retention period?';
 
-$_['text_totp_account'] = 'Account';
 
-// CodeCart PRO RC67 contextual field guidance
+// CodeCart PRO contextual field guidance
 $_['help_login_max_attempts'] = 'Failed attempts allowed before a temporary lock. 5–7 is recommended; lower can inconvenience admins, higher weakens protection.';
 $_['help_login_window'] = 'Time window in which failed attempts are counted. 15 minutes is recommended.';
 $_['help_totp'] = 'A second one-time code from an authenticator app. Recommended for administrators who can manage settings, orders or extensions.';
 $_['help_customer_device'] = 'Verifies a new customer device by e-mail. Enable only when store mail delivery is reliable; it is not required for guest checkout.';
 $_['help_nosniff'] = 'Prevents browsers from guessing a file MIME type. Recommended to keep enabled.';
-$_['help_referrer_policy'] = 'Controls how much page-address information is sent to external sites. strict-origin-when-cross-origin is the recommended compatibility/privacy balance.';
+$_['help_referrer_policy'] = 'Controls how much of the current page address the browser sends in navigation and requests. Recommended: full address within the site, only the site address externally.';
+$_['text_referrer_strict_origin_when_cross_origin'] = 'Recommended: site address only externally';
+$_['text_referrer_strict_origin_when_cross_origin_help'] = 'strict-origin-when-cross-origin: full address on the same origin; scheme, host and port externally. Nothing is sent on HTTPS-to-HTTP downgrades.';
+$_['text_referrer_same_origin'] = 'Only within the site';
+$_['text_referrer_same_origin_help'] = 'same-origin: full address only when scheme, host and port match; nothing to other origins.';
+$_['text_referrer_no_referrer'] = 'Do not send the address';
+$_['text_referrer_no_referrer_help'] = 'no-referrer: sends no referrer information to any origin. May limit referral analytics.';
+$_['text_referrer_origin'] = 'Always send only the site address';
+$_['text_referrer_origin_help'] = 'origin: sends only scheme, host and port, even on HTTPS-to-HTTP downgrades.';
+$_['text_referrer_origin_when_cross_origin'] = 'Full address internally, site address externally';
+$_['text_referrer_origin_when_cross_origin_help'] = 'origin-when-cross-origin: full address on the same origin; scheme, host and port externally, even on HTTPS-to-HTTP downgrades.';
+$_['text_referrer_strict_origin'] = 'Site address only, no HTTPS-to-HTTP downgrade';
+$_['text_referrer_strict_origin_help'] = 'strict-origin: sends only scheme, host and port; nothing on HTTPS-to-HTTP downgrades.';
+$_['text_referrer_no_referrer_when_downgrade'] = 'Full address except HTTPS-to-HTTP downgrade (not recommended)';
+$_['text_referrer_no_referrer_when_downgrade_help'] = 'no-referrer-when-downgrade: external sites may receive the URL path and query; nothing on HTTPS-to-HTTP downgrades.';
+$_['text_referrer_unsafe_url'] = 'Always send full address (not recommended)';
+$_['text_referrer_unsafe_url_help'] = 'unsafe-url: sends the path and query to other origins, even on HTTPS-to-HTTP downgrades. This can expose private information.';
+
 $_['help_frame_options'] = 'Protects pages from iframe embedding. SAMEORIGIN is recommended; DENY is stricter and may block legitimate integrations.';
 $_['help_permissions_policy'] = 'Restricts browser APIs such as camera, microphone and geolocation. Do not change without testing integrations.';
-$_['help_csp_policy'] = 'Content-Security-Policy used in Report-Only mode. Observe violations first; this field does not itself enable blocking CSP.';
 $_['help_gdpr'] = 'Controls personal-data export/anonymization requests. Orders and accounting records are not automatically deleted.';
 $_['help_gdpr_retention'] = 'Days to retain completed/cancelled GDPR requests. 365 is recommended; active requests are not purged.';
 $_['help_cookie'] = 'Shows Cookie Consent status and links to its dedicated settings. Optional cookies should run only after consent.';
@@ -383,12 +359,13 @@ $_['text_minify_available'] = 'Up-to-date minified files available';
 
 $_['text_minify_stale'] = 'Stale minified files';
 
-$_['text_minify_active'] = 'Active with current settings';
+$_['text_minify_active'] = 'Eligible with current settings';
 
 // Database modernization (web batches)
 $_['text_db_modernize'] = 'Database table modernization (InnoDB + utf8mb4)';
-$_['text_db_modernize_help'] = 'Converts every store table, including third-party module tables, to InnoDB/utf8mb4 one table per request, so it works on hosting without SSH. Tables of 256 MB or more are skipped; use php cli.php db:migrate --backup-confirmed --large for them.';
+$_['text_db_modernize_help'] = 'Converts every store table, including third-party module tables, to InnoDB/utf8mb4 one table per request, so it works on hosting without SSH. Tables of 256 MB or more are skipped; use php cli.php db:migrate --backup-confirmed --large for them. Case-sensitive or accent-sensitive utf8mb4 columns are preserved; unsafe bulk conversion of such columns is blocked.';
 $_['text_db_modernize_ok'] = 'All tables already use InnoDB and utf8mb4.';
+$_['text_db_modernize_scan_error'] = 'Could not inspect table metadata. Modernization status is not confirmed. See the error log for details.';
 $_['text_db_modernize_running'] = 'Converted tables: %s, remaining: %s…';
 $_['text_db_modernize_done'] = 'Done. Converted tables: %s, remaining: %s.';
 $_['text_db_modernize_large'] = 'large — CLI only';
@@ -421,6 +398,124 @@ $_['diag_msg_xlsx_stream'] = 'Large XLSX imports use streaming XMLReader mode.';
 $_['diag_msg_xlsx_simplexml'] = 'Regular XLSX import remains available through SimpleXML, but very large workbooks can require significantly more memory.';
 $_['diag_optional_cache_backends'] = 'optional cache backends';
 $_['diag_storage_cache_logs'] = 'Storage / cache / logs';
+$_['diag_msg_sql_compat'] = 'OpenCart-compatible SQL mode (standard for OpenCart/ocStore modules). Strict mode is enabled with codecart_db_strict_mode = 1.';
+
+$_['text_icon_packages'] = 'Font Awesome packages';
+
+$_['error_invalid_request_method'] = 'Invalid request method.';
+$_['error_invalid_security_token'] = 'Invalid security token.';
+
+$_['text_extension_code'] = 'Code';
+$_['text_extension_name'] = 'Name';
+$_['text_extension_version'] = 'Version';
+$_['text_extension_namespace'] = 'Namespace';
+$_['text_icon_style_solid'] = 'Solid';
+$_['text_icon_style_regular'] = 'Regular';
+$_['text_icon_style_brands'] = 'Brands';
+$_['text_totp_own'] = 'Your account';
+$_['button_totp_manage'] = 'Manage';
+$_['text_totp_policy'] = 'Mandatory for groups';
+$_['help_totp_policy'] = 'Members of the selected groups must set up two-factor verification at their next sign-in and cannot disable it. Leave shared demo or view-only groups unselected.';
+$_['text_totp_group_stats'] = '%d of %d active users protected';
+$_['entry_csp_report_only'] = 'Content Security Policy';
+$_['entry_csp_policy'] = 'CSP policy';
+$_['text_csp_report_only_help'] = 'Sends the policy below. In Report-only mode the browser only reports violations and blocks nothing.';
+$_['help_csp_policy'] = 'Content-Security-Policy directives separated by semicolons. The same policy is used in both modes.';
+$_['entry_csp_mode'] = 'CSP mode';
+$_['text_csp_mode_report'] = 'Report-only (Content-Security-Policy-Report-Only)';
+$_['text_csp_mode_enforce'] = 'Enforce (Content-Security-Policy)';
+$_['help_csp_mode'] = 'Enforce makes the browser block everything the policy does not allow. OpenCart 3 themes and modules use inline scripts and external resources, so switch to Enforce only after testing the storefront, checkout, payments and the admin in Report-only mode without violations.';
+$_['text_about_changes'] = 'What changed vs OpenCart/ocStore';
+$_['text_about_build'] = 'Build';
+$_['text_about_schema'] = 'Core schema';
+$_['text_about_revision'] = 'Presentation revision';
+$_['text_about_upstream'] = 'Based on';
+$_['text_about_upgrade_required'] = 'Installer UPDATE required, database has';
+$_['text_about_db'] = 'Database';
+$_['text_about_driver'] = 'DB driver';
+$_['text_about_components'] = 'Components and libraries';
+$_['text_about_components_note'] = 'ocStore and OpenCart versions are taken from their release archives (composer.lock and bundled files). "—" means the component is not included.';
+$_['text_about_advantages'] = 'Advantages';
+$_['text_about_level_updated'] = 'Updated';
+$_['text_about_level_added'] = 'Added';
+$_['text_about_level_same'] = 'Same';
+$_['text_about_group_added'] = 'Added';
+$_['text_about_group_security'] = 'Security';
+$_['text_about_group_updated'] = 'Updated';
+$_['text_about_group_fixed'] = 'Fixed';
+$_['text_about_group_removed'] = 'Removed';
+$_['about_component_php'] = 'PHP';
+$_['about_component_gallery'] = 'Product gallery';
+$_['about_component_datepicker'] = 'Storefront date picker';
+$_['about_component_password'] = 'Admin password hashing';
+$_['about_component_smtp_tls'] = 'SMTP / HTTPS TLS';
+$_['about_v_datepicker_native'] = 'Built-in (no moment.js)';
+$_['about_v_datepicker_bootstrap'] = 'bootstrap-datetimepicker + moment.js';
+$_['about_v_password_sha1'] = 'salted SHA-1';
+$_['about_v_tls_strict'] = 'TLS 1.2–1.3, certificate check';
+$_['about_v_tls_starttls'] = 'STARTTLS, no minimum version';
+$_['about_advantages'] = array(
+    'Runs on PHP 8.2–8.6. ocStore 3.0.3.7 declares PHP 5.4+, OpenCart 3.0.4.1 PHP 7.3+.',
+    'Newer libraries than every base: Twig 3.32.1 vs 2.14 / 3.8 / 3.24, Guzzle 8.9.1 vs 5.3 / 6.5 / 7.10.',
+    'Admin passwords use password_hash() instead of salted SHA-1, and two-factor sign-in is built in. None of the three base versions has either.',
+    'Existing OpenCart 3 extensions keep working: Twig 2 class aliases, jQuery Migrate, Font Awesome 4 class names, OCMOD and events.',
+    'Cron, queue, notifications, store health, integrity check and the database modernizer are part of the core, not separate modules.'
+);
+$_['about_added_items'] = array(
+    'Two-factor sign-in (TOTP) for administrators with recovery codes; can be made mandatory per user group.',
+    'Confirmation of new devices by e-mail code for administrators and customers.',
+    'Scheduler, task queue, server Cron and CLI commands (cron:run, queue:work, db:migrate, styles:rebuild).',
+    'System notifications and store health dashboard with a file integrity check against the release manifest.',
+    'Abandoned carts with consent-based reminders, including guest contacts.',
+    'Catalog import/export (XLSX), public documents for products, product relations.',
+    'SEO: language URL prefixes, SeoPro, hreflang and canonical rules, lost URL monitor.',
+    'Mail audit log, SPF/DKIM/DMARC DNS check, back-in-stock notifications.',
+    'GDPR requests, cookie consent, central spam protection for public forms, Cloudflare Turnstile captcha.',
+    'Read-only REST API v1 (off by default), Redis/APCu/Memcached cache, WebP/AVIF images.'
+);
+$_['about_updated_items'] = array(
+    'PHP 8.2–8.6; Twig 3.32.1, Guzzle 8.9.1, scssphp 2.1.',
+    'jQuery 3.8.0, jQuery Migrate 3.6.0; Guzzle Promises 3.3.0, PSR-7 3.8.0.',
+    'Font Awesome 7.3.1 Free; Font Awesome 4 class names and font-family FontAwesome keep working through the bundled compatibility layer.',
+    'Summernote 0.9.1, HTML Purifier 4.19.1, PhotoSwipe 5.4.4 as an alternative gallery.',
+    'CodeCart DateTimePicker 1.9.1 replaces Moment.js and Bootstrap DateTimePicker; Flot 4.2.6 and jQVMap 1.5.1 are not shipped.',
+    'New installs use utf8mb4 and InnoDB; the database modernizer converts old tables after a backup.',
+    'Installer UPDATE upgrades existing stores with versioned migrations and a schema check.'
+);
+$_['about_fixed_items'] = array(
+    'OpenCart 3.0.5.1 core fixes included: admin password encoding, GLOB_BRACE on musl, Redis authentication, captcha session.',
+    'Extensions: Twig 2 class names are aliased to Twig 3, event triggers match by prefix, ocStore DB_DRIVER mpdo is accepted.',
+    'MySQL 8: CodeCart tables use utf8mb4_unicode_ci, no collation error 1267.',
+    'SeoPro returns 404 for unknown path segments and does not redirect cron.php or payment callbacks.',
+    'Requests with a non-string route no longer end in HTTP 500.'
+);
+$_['about_security_items'] = array(
+    'Admin passwords hashed with password_hash() and rehashed on sign-in; old SHA-1 hashes are still accepted.',
+    'Login protection with attempt limits per account and source, security audit log.',
+    'CSRF tokens on device authorization and GDPR forms; API rate limit by the real client IP.',
+    'Security headers: nosniff, Referrer-Policy, Permissions-Policy, HSTS, CSP in report-only or enforce mode; the admin cannot be framed by other sites.',
+    'SMTP and bundled HTTP integrations (PayPal, currency rates, Google, Turnstile) require TLS 1.2+ with certificate verification.'
+);
+$_['about_removed_items'] = array(
+    'Font Awesome 4 fonts were replaced by Font Awesome 7 webfonts with FA4 class compatibility; the old jquery-2.1.1.min.js filename remains as an adapter loading jQuery 3.8.0 and Migrate 3.6.0.',
+    'Legacy php.ini in the web root (delete it from existing sites).',
+    'Duplicate upgrade step 3054 and legacy catalog import actions in Tools → Backup.'
+);
+$_['about_component_twig'] = 'Twig';
+$_['about_component_scssphp'] = 'scssphp';
+$_['about_component_guzzle'] = 'Guzzle';
+$_['about_component_jquery'] = 'jQuery';
+$_['about_component_jquery_migrate'] = 'jQuery Migrate';
+$_['about_component_bootstrap'] = 'Bootstrap';
+$_['about_component_fontawesome'] = 'Font Awesome';
+$_['about_component_swiper'] = 'Swiper';
+$_['about_component_summernote'] = 'Summernote';
+$_['about_component_htmlpurifier'] = 'HTML Purifier';
+$_['text_about_comparison_note'] = 'In addition to the components listed in the table, CodeCart PRO includes many smaller improvements and fixes: SEO URL generation, image sorting and drag-and-drop, centralized spam protection, cleaner numeric values without redundant zeros, custom UI components, catalog import/export, abandoned carts, enhanced forms, additional blocks, and many other catalog, checkout, admin and system-tool improvements.';
+$_['text_added'] = 'Added';
+$_['text_updated'] = 'Updated';
+$_['text_removed_runtime'] = 'Removed from Core runtime';
+$_['text_legacy'] = 'Legacy compatibility';
 $_['cmp_content_editor'] = 'Content editor';
 $_['cmp_image_formats'] = 'Image formats';
 $_['cmp_cache_backends'] = 'Cache backends';
@@ -436,8 +531,11 @@ $_['cmp_spam_scope'] = 'contact / reviews / registration / forgotten / returns /
 $_['cmp_form_specific'] = 'form-specific';
 $_['cmp_core_dashboard'] = 'Core Dashboard';
 $_['cmp_legacy_assets'] = 'not used by Core Dashboard; Legacy assets retained';
-$_['cmp_slider'] = 'CodeCart PRO Slider; Swiper 3 Legacy';
-$_['cmp_jquery_legacy'] = '3.7.1 Legacy Core';
+$_['cmp_slider'] = 'CodeCart PRO Slider (Swiper removed)';
+$_['cmp_flot_legacy'] = 'CodeCart SVG Chart 1.2.1 (Flot removed)';
+$_['cmp_jqvmap_legacy'] = 'CodeCart SVG World Map 1.1.0 (jQVMap removed)';
+$_['cmp_datepicker_legacy'] = 'CodeCart DateTimePicker 1.9.1';
+$_['cmp_jquery_compat'] = '3.8.0 (Bootstrap 3 compatible)';
 $_['cmp_bootstrap_legacy'] = '3.4.1 Legacy Core';
 $_['cmp_scss_cli'] = '2.1.0 manual / CLI only';
 $_['cmp_scss_runtime_oc'] = '2.1.0 runtime';
@@ -446,19 +544,84 @@ $_['cmp_seo'] = 'SeoPro + language prefixes + canonical/faceted policy';
 $_['cmp_images'] = 'JPEG/PNG/WebP/AVIF + safe fallback';
 $_['cmp_cache'] = 'File / APCu / Memcached / Redis + fallback';
 $_['cmp_file'] = 'File';
-$_['cmp_fa'] = '6.7.2 + AUTO/Core/Full + FA4 compatibility';
+$_['cmp_fa'] = '7.3.1 + AUTO/Core/Full + FA4 compatibility';
 $_['cmp_summernote'] = 'Summernote 0.9.1 local';
-$_['diag_msg_sql_compat'] = 'OpenCart-compatible SQL mode (standard for OpenCart/ocStore modules). Strict mode is enabled with codecart_db_strict_mode = 1.';
 
-$_['text_icon_packages'] = 'Font Awesome packages';
+$_['text_ai_ready'] = 'AI Ready / WebMCP';
+$_['entry_webmcp_status'] = 'Enable WebMCP';
+$_['help_webmcp_status'] = 'Allows supported browsers to search the main storefront’s public catalogue for product names and links.';
+$_['entry_webmcp_origin_trial'] = 'Chrome Origin Trial token';
+$_['help_webmcp_origin_trial'] = 'Optional for local testing. On HTTPS, paste the token issued by Chrome for this storefront domain.';
+$_['text_webmcp_docs'] = 'Chrome setup instructions';
+$_['error_webmcp_origin_trial'] = 'Enter a valid Chrome Origin Trial token format.';
 
-$_['error_invalid_request_method'] = 'Invalid request method.';
-$_['error_invalid_security_token'] = 'Invalid security token.';
+$_['text_db_include_external'] = 'Check and repair third-party module tables';
+$_['text_db_include_external_help'] = 'Also processes extension tables with the store prefix. Text columns using another charset are converted to utf8mb4. A complete backup is required; risky tables are skipped.';
 
-$_['text_extension_code'] = 'Code';
-$_['text_extension_name'] = 'Name';
-$_['text_extension_version'] = 'Version';
-$_['text_extension_namespace'] = 'Namespace';
-$_['text_icon_style_solid'] = 'Solid';
-$_['text_icon_style_regular'] = 'Regular';
-$_['text_icon_style_brands'] = 'Brands';
+$_['text_db_legacy_columns'] = 'Legacy charset columns';
+$_['cmp_not_detected'] = 'Not detected';
+$_['cmp_build_only'] = 'Build only';
+$_['cmp_qa_only'] = 'QA only';
+
+$_['text_profiler_title'] = 'PHP profiling';
+$_['text_profiler_help'] = 'Records 10% of requests for 15 minutes, up to 2 MB. No URLs, arguments or SQL data. Self time excludes nested operations.';
+$_['text_profiler_running'] = 'Active until';
+$_['text_profiler_stopped'] = 'Disabled';
+$_['button_profiler_start'] = 'Start for 15 min';
+$_['button_profiler_stop'] = 'Stop';
+$_['button_profiler_clear'] = 'Clear';
+$_['text_profiler_failed'] = 'Could not change profiler state. Check log directory permissions.';
+$_['text_profiler_empty'] = 'No samples yet.';
+$_['text_profiler_time'] = 'Request time';
+$_['text_profiler_memory'] = 'Peak memory';
+$_['text_profiler_sql'] = 'SQL: count / time / slow';
+$_['text_profiler_operations'] = 'Operations';
+$_['text_profiler_self'] = 'Self time';
+$_['text_profiler_total'] = 'Total';
+$_['text_profiler_calls'] = 'Calls';
+$_['text_profiler_max'] = 'Maximum';
+
+$_['text_maintenance'] = 'Maintenance';
+$_['text_maintenance_help'] = 'The daily task removes only expired technical records in small batches. Orders, active sessions and carts are not deleted.';
+$_['text_maintenance_preview'] = 'Estimate table sizes';
+$_['text_maintenance_rows'] = 'Rows (estimate)';
+$_['text_maintenance_bytes'] = 'Allocated size';
+$_['text_maintenance_run'] = 'Run cleanup batch';
+$_['text_maintenance_confirm'] = 'I confirm deletion of expired technical data under these rules.';
+$_['text_maintenance_done'] = 'Removed rows and files: %d.';
+$_['text_maintenance_failed'] = 'Maintenance did not complete. Check the error log.';
+$_['text_maintenance_legacy'] = 'Legacy detailed search log';
+$_['text_maintenance_legacy_help'] = 'In addition to aggregate statistics. Requires the standard search report to be enabled. Off by default.';
+$_['text_maintenance_policy'] = 'Retention policy';
+$_['text_maintenance_log'] = 'Error log';
+$_['text_maintenance_cron_success'] = 'Successful Cron';
+$_['text_maintenance_cron_error'] = 'Cron errors';
+$_['text_maintenance_mail'] = 'Mail audit';
+$_['text_maintenance_activity'] = 'Customer activity';
+$_['text_maintenance_search'] = 'Search statistics';
+$_['text_maintenance_notices'] = 'Closed notifications';
+$_['text_maintenance_failed_queue'] = 'Failed queue jobs';
+$_['text_maintenance_security'] = 'Security audit (security settings)';
+$_['text_maintenance_backup'] = 'Backups (default)';
+$_['text_maintenance_days'] = 'days';
+$_['text_maintenance_copies'] = 'copies';
+
+$_['text_schema_batch'] = 'Up to 20 ALTER operations per run, with a web time budget of up to 20 seconds before starting another operation. Tables from 64 MiB require supervised CLI migration with --large. Recheck the schema after each batch.';
+$_['text_schema_repair_details'] = 'Skipped operations or errors';
+$_['text_schema_explain'] = 'Catalog query plans';
+$_['text_schema_explain_help'] = 'EXPLAIN estimates plans for representative core queries, not actual latency. Enter existing product and category IDs. Data and indexes are not changed.';
+$_['text_schema_product_id'] = 'Product ID';
+$_['text_schema_category_id'] = 'Category ID';
+$_['text_schema_explain_rows'] = 'Rows (estimated)';
+$_['text_schema_truncated'] = 'Only a limited number of differences are shown. Totals include all entries.';
+$_['text_schema_explain_empty'] = 'No plan rows';
+$_['schema_column_collation_mismatches'] = 'Column collation mismatches';
+$_['schema_type_column_collation'] = 'Column collation';
+$_['schema_meaning_column_collation'] = 'The text column charset or collation differs from the schema contract.';
+$_['schema_action_column_collation'] = 'Verify a backup; safe repair skips risky tables.';
+
+$_['schema_redundant_index_candidates'] = 'Potentially redundant indexes';
+$_['schema_type_redundant_index'] = 'Redundant index';
+$_['schema_meaning_redundant_index'] = 'The key is covered by another B-tree index.';
+$_['schema_action_redundant_index'] = 'Advisory only: check queries and extension dependencies.';
+$_['text_legacy_payment_warning'] = 'Legacy module files detected. Disabling the module does not eliminate the risk. Check its version and usage. Back up the store before removing unused files.';

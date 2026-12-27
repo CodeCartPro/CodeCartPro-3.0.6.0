@@ -1,4 +1,5 @@
 <?php
+$_['text_order_unread'] = 'New unread order';
 // Heading
 $_['heading_title']              = 'Orders';
 
@@ -64,6 +65,7 @@ $_['text_picklist']              = 'Dispatch Note';
 // Column
 $_['column_order_id']            = 'Order ID';
 $_['column_customer']            = 'Customer';
+$_['column_telephone'] = 'Telephone';
 $_['column_status']              = 'Status';
 $_['column_date_added']          = 'Date Added';
 $_['column_date_modified']       = 'Date Modified';
@@ -71,7 +73,7 @@ $_['column_total']               = 'Total';
 $_['column_product']             = 'Product';
 $_['column_model']               = 'Model';
 $_['column_quantity']            = 'Quantity';
-$_['column_price']               = 'Unit Price';
+$_['column_price']               = 'Price';
 $_['column_comment']             = 'Comment';
 $_['column_notify']              = 'Customer Notified';
 $_['column_location']            = 'Location';
@@ -82,6 +84,9 @@ $_['column_weight']              = 'Product Weight';
 // Entry
 $_['entry_store']                = 'Store';
 $_['entry_customer']             = 'Customer';
+$_['entry_filter_customer_id']   = 'Customer account';
+$_['text_remove_customer_filter'] = 'Remove account filter';
+$_['text_invalid_customer_filter'] = 'Invalid account ID';
 $_['entry_customer_group']       = 'Customer Group';
 $_['entry_firstname']            = 'First Name';
 $_['entry_lastname']             = 'Last Name';
@@ -135,6 +140,7 @@ $_['error_filesize'] = 'The file exceeds the allowed size limit!';
 $_['button_export_orders'] = 'Export orders';
 $_['entry_date_start'] = 'Date from';
 $_['entry_date_end'] = 'Date to';
+$_['entry_order_older_than_day'] = 'Placed more than 24 hours ago';
 $_['help_export_date'] = 'Date range is used for the order list and CSV export.';
 $_['error_export_date'] = 'Invalid export date range.';
 $_['text_products'] = 'Products';
@@ -147,3 +153,26 @@ $_['text_ip_add'] = 'Add your IP (%s) to the API allow list';
 
 // CodeCart PRO: aligned locale keys
 $_['entry_fax'] = 'Fax';
+
+$_['column_image'] = 'Image';
+$_['text_copy'] = 'Copy';
+$_['text_copied'] = 'Copied';
+$_['text_copy_order_number'] = 'Copy order number';
+$_['text_copy_phone'] = 'Copy phone number';
+$_['text_order_copy_error'] = 'Could not copy the order number. Select it and copy it manually.';
+$_['entry_total_min'] = 'Total from';
+$_['entry_total_max'] = 'Total to';
+$_['entry_order_product_search'] = 'Product / model / SKU';
+$_['entry_filter_email'] = 'Email';
+$_['entry_filter_phone'] = 'Phone (digits only)';
+$_['text_order_preview'] = 'Show products';
+$_['text_order_preview_loading'] = 'Loading...';
+$_['text_order_preview_empty'] = 'No products in this order';
+$_['text_order_preview_error'] = 'Unable to load order products';
+$_['help_order_phone'] = 'At least 4 digits; exact numbers rank first. At least 9 digits also tolerates one wrong digit or adjacent digit swap.';
+
+// The compact order-list badge counts units (SUM(quantity)); tooltip also shows product lines.
+$_['text_order_product_count'] = 'Items in order: %d units, product lines: %d';
+$_['text_order_units_label'] = 'pcs';
+
+$_['text_reset_filter'] = 'Reset filters';

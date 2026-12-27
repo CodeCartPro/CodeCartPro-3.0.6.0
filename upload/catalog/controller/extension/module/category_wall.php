@@ -13,9 +13,11 @@ class ControllerExtensionModuleCategoryWall extends Controller {
 
         $data['text_pause_autoplay'] = $this->language->get('text_pause_autoplay');
         $data['text_play_autoplay'] = $this->language->get('text_play_autoplay');
-        $data['text_previous_items'] = $this->language->get('text_previous');
-        $data['text_next_items'] = $this->language->get('text_next');
+        $data['text_previous_items'] = $this->language->get('text_previous_items');
+        $data['text_next_items'] = $this->language->get('text_next_items');
         $data['text_all_categories'] = $this->language->get('text_all_categories');
+        $data['text_carousel'] = $this->language->get('text_carousel');
+        $data['text_carousel_pages'] = $this->language->get('text_carousel_pages');
 
         $language_id = (int)$this->config->get('config_language_id');
         $source = isset($setting['source']) ? (string)$setting['source'] : 'selected';
@@ -163,7 +165,7 @@ class ControllerExtensionModuleCategoryWall extends Controller {
         $data['columns_mobile_effective'] = ($data['display_mode'] === 'carousel' && $data['display_mode_mobile'] !== 'grid' && $mobile_peek !== '0') ? $mobile_peek : $data['columns_mobile'];
 
         $this->document->addStyle('catalog/view/javascript/codecart/modules/native-modules.css?v=3.0.6.0-9');
-        $this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-7', 'footer');
+        $this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-8', 'footer');
 
         return $this->load->view('extension/module/category_wall', $data);
     }

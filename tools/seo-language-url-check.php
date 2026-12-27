@@ -1,6 +1,8 @@
 <?php
 /** Standalone catalog URL regression tests: php tools/seo-language-url-check.php */
 error_reporting(E_ALL);
+require_once __DIR__.'/../upload/system/library/codecart/psr4.php';
+CodeCartPsr4::register('CodeCart\\Core\\', __DIR__.'/../upload/system/library/codecart/src/');
 if (!defined('DB_PREFIX')) define('DB_PREFIX', 'oc_');
 if (!function_exists('utf8_strlen')) { function utf8_strlen($v) { return strlen((string)$v); } }
 if (!function_exists('utf8_strtolower')) { function utf8_strtolower($v) { return strtolower((string)$v); } }
@@ -14,6 +16,10 @@ class Response {public $redirects=array(); public $headers=array();public functi
 class Cache {public function get($k){return array();} public function set($k,$v){} }
 class DataResult {public $num_rows;public $row;public $rows;public function __construct($rows){$this->rows=$rows;$this->num_rows=count($rows);$this->row=$rows?reset($rows):array();} }
 class DB {public function escape($s){return addslashes($s);}public function query($sql){
+ if ($sql === 'SHOW TABLES') return new DataResult(array(array('Tables_in_fixture'=>'oc_product_to_category'),array('Tables_in_fixture'=>'oc_product')));
+ if ($sql === 'SHOW COLUMNS FROM `oc_product_to_category`') return new DataResult(array(array('Field'=>'product_id'),array('Field'=>'category_id'),array('Field'=>'main_category')));
+ if ($sql === 'SHOW COLUMNS FROM `oc_product`') return new DataResult(array(array('Field'=>'product_id'),array('Field'=>'main_category_id')));
+ if (strpos($sql,' FROM `oc_product_to_category` ')!==false || strpos($sql,' FROM `oc_product` ')!==false) return new DataResult(array());
  if (strpos($sql,' FROM oc_category ')!==false || strpos($sql,' FROM oc_category ORDER')!==false) return new DataResult(array());
  if (strpos($sql,' FROM oc_product_to_category ')!==false) return new DataResult(array());
  if (strpos($sql,' FROM oc_language ')!==false) {
@@ -21,7 +27,7 @@ class DB {public function escape($s){return addslashes($s);}public function quer
   if (strpos($sql,"code = 'ru-ru'")!==false) return new DataResult(array(array('language_id'=>2)));
   return new DataResult(array(array('code'=>'uk-ua'),array('code'=>'ru-ru')));
  }
- if (strpos($sql,' FROM oc_seo_url ')!==false) {
+ if (strpos($sql,' FROM oc_seo_url ')!==false || strpos($sql,' FROM `oc_seo_url` ')!==false) {
   $id=preg_match("/language_id = '(\\d+)'/",$sql,$m)?(int)$m[1]:0;
   $rows=array(
    array('query'=>'product_id=42','keyword'=>'uk-product','language_id'=>1,'store_id'=>0,'seo_url_id'=>1),
@@ -31,6 +37,8 @@ class DB {public function escape($s){return addslashes($s);}public function quer
   if (strpos($sql,'WHERE keyword IN (')!==false) return new DataResult(array());
   if (preg_match("/keyword = '([^']+)'/",$sql,$m)) $rows=array_values(array_filter($rows,function($r)use($m){return $r['keyword']===$m[1];}));
   if (preg_match("/query = '([^']+)'/",$sql,$m)) $rows=array_values(array_filter($rows,function($r)use($m){return $r['query']===$m[1];}));
+  if (preg_match("/`query` IN \\(([^)]*)\\)/",$sql,$m)) {$in=array_map(function($v){return trim($v,"' ");},explode(',',$m[1]));$rows=array_values(array_filter($rows,function($r)use($in){return in_array($r['query'],$in,true);}));}
+  if (preg_match_all("/`query` LIKE '([^']+)%'/",$sql,$m)) {$prefixes=array_map('stripslashes',$m[1]);$rows=array_values(array_filter($rows,function($r)use($prefixes){foreach($prefixes as $p){if(strpos($r['query'],$p)===0)return true;}return false;}));}
   if ($id) $rows=array_values(array_filter($rows,function($r)use($id){return $r['language_id']===$id;}));
   return new DataResult($rows);
  }
@@ -103,5 +111,31 @@ $r->get('request')->get=array('route'=>'product/product','product_id'=>'42','lan
 $r->get('request')->server['REQUEST_URI']='/index.php?route=product/product&product_id=42&language=ru-ru';
 (new ControllerStartupSeoUrl($r))->index();
 check('prefix-only mode removes selector', $r->get('response')->redirects[0],array('https://shop.test/ru/index.php?route=product/product&product_id=42',301));
+// Navigation documents get pretty URLs; technical routes retain their API.
+$r=setup('/', '', 'ru-ru', 'ru', true, true, false, true);
+$c=new ControllerStartupSeoUrl($r);
+$r->get('url')->addRewrite($c);
+check('UniShop checkout keeps its own public route',
+ $r->get('url')->link('checkout/uni_checkout', '', true),
+ 'https://shop.test/ru/checkout/uni_checkout/');
+check('stock checkout link is public',
+ $r->get('url')->link('checkout/checkout', '', true),
+ 'https://shop.test/ru/checkout/');
+check('cart link is public',
+ $r->get('url')->link('checkout/cart', '', true),
+ 'https://shop.test/ru/cart/');
+check('checkout country AJAX stays technical',
+ $r->get('url')->link('checkout/uni_checkout/country', 'country_id=220', true),
+ 'https://shop.test/ru/index.php?route=checkout/uni_checkout/country&amp;country_id=220');
+check('payment callback stays technical',
+ $r->get('url')->link('extension/payment/example', '', true),
+ 'https://shop.test/index.php?route=extension/payment/example');
+$r=setup('/ru/checkout/', '', 'ru-ru', 'ru', true, true, false, true);
+(new ControllerStartupSeoUrl($r))->index();
+check('pretty checkout URL decodes on core installs',
+ $r->get('request')->get['route'], 'checkout/checkout');
+$r=setup('/ru/cart/', '', 'ru-ru', 'ru', true, true, false, true);
+(new ControllerStartupSeoUrl($r))->index();
+check('pretty cart URL decodes', $r->get('request')->get['route'], 'checkout/cart');
 echo "SEO URL regression tests completed.\n";
 

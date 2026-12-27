@@ -7,8 +7,18 @@
 #extension, #extension fieldset, #extension .table-responsive {min-width:0;max-width:100%;box-sizing:border-box;}
 #extension .table-responsive {display:block;width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;}
 #extension .ccp-extension-table {width:100%;min-width:960px;margin:0;table-layout:fixed;border-collapse:collapse;}
-#extension .ccp-extension-cols-7 {min-width:1050px;}
-#extension .ccp-extension-cols-8 {min-width:1140px;}
+#extension .ccp-extension-cols-4 {min-width:720px;}
+#extension .ccp-extension-cols-4 th:nth-child(1) {width:54%;}
+#extension .ccp-extension-cols-4 th:nth-child(2) {width:14%;}
+#extension .ccp-extension-cols-4 th:nth-child(3) {width:20%;}
+#extension .ccp-extension-cols-4 th:nth-child(4) {width:12%;}
+#extension .ccp-extension-status{display:inline-block;width:auto;min-width:0;max-width:100%;padding:3px 6px;border:0;border-radius:3px;color:#fff;font-size:12px;font-weight:700;line-height:1.15;white-space:nowrap;text-align:center;box-shadow:none;vertical-align:middle;}
+#extension .ccp-extension-status-on{color:#fff;background:var(--ccp-status-success,#3B8438);}
+#extension .ccp-extension-status-off{color:#fff;background:var(--ccp-status-default,#6e737a);}
+html.ccp-admin-dark #extension .ccp-extension-status-on{color:#fff;background:var(--ccp-status-success,#3B8438);}
+html.ccp-admin-dark #extension .ccp-extension-status-off{color:#fff;background:var(--ccp-status-default,#6e737a);}
+#extension .ccp-extension-cols-5 {min-width:800px;}
+#extension .ccp-extension-cols-6 {min-width:900px;}
 #extension .ccp-extension-table thead {border-top:3px solid #0057d9;}
 #extension .ccp-extension-table thead th {vertical-align:middle;background:#f8fbff;border-right:1px solid #d9e1ed;padding:9px 7px;font-weight:600;white-space:normal;}
 #extension .ccp-extension-table thead th:last-child {text-align:center;}
@@ -24,27 +34,17 @@
 #extension .ccp-extension-table tbody td:last-child {text-align:center;white-space:nowrap;overflow:visible;padding:7px 3px;}
 #extension .ccp-extension-table tbody td:last-child .btn {margin:0 1px;}
 #extension .ccp-extension-table .ccp-extension-child td {background:#f7f9fc;}
+#extension .ccp-extension-cols-5 th:nth-child(1) {width:42%;}
+#extension .ccp-extension-cols-5 th:nth-child(2) {width:16%;}
+#extension .ccp-extension-cols-5 th:nth-child(3) {width:14%;}
+#extension .ccp-extension-cols-5 th:nth-child(4) {width:16%;}
+#extension .ccp-extension-cols-5 th:nth-child(5) {width:12%;}
 #extension .ccp-extension-cols-6 th:nth-child(1) {width:35%;}
 #extension .ccp-extension-cols-6 th:nth-child(2) {width:11%;}
 #extension .ccp-extension-cols-6 th:nth-child(3) {width:12%;}
 #extension .ccp-extension-cols-6 th:nth-child(4) {width:15%;}
 #extension .ccp-extension-cols-6 th:nth-child(5) {width:15%;}
 #extension .ccp-extension-cols-6 th:nth-child(6) {width:12%;}
-#extension .ccp-extension-cols-7 th:nth-child(1) {width:30%;}
-#extension .ccp-extension-cols-7 th:nth-child(2) {width:10%;}
-#extension .ccp-extension-cols-7 th:nth-child(3) {width:9%;}
-#extension .ccp-extension-cols-7 th:nth-child(4) {width:10%;}
-#extension .ccp-extension-cols-7 th:nth-child(5) {width:15%;}
-#extension .ccp-extension-cols-7 th:nth-child(6) {width:15%;}
-#extension .ccp-extension-cols-7 th:nth-child(7) {width:11%;}
-#extension .ccp-extension-cols-8 th:nth-child(1) {width:25%;}
-#extension .ccp-extension-cols-8 th:nth-child(2) {width:9%;}
-#extension .ccp-extension-cols-8 th:nth-child(3) {width:10%;}
-#extension .ccp-extension-cols-8 th:nth-child(4) {width:8%;}
-#extension .ccp-extension-cols-8 th:nth-child(5) {width:10%;}
-#extension .ccp-extension-cols-8 th:nth-child(6) {width:13%;}
-#extension .ccp-extension-cols-8 th:nth-child(7) {width:13%;}
-#extension .ccp-extension-cols-8 th:nth-child(8) {width:12%;}
 html.ccp-admin-dark #extension .ccp-extension-table thead th {background:#1d2936;border-right-color:#384757;}
 html.ccp-admin-dark #extension .ccp-extension-table .ccp-extension-sort {color:#9fcaff;}
 html.ccp-admin-dark #extension .ccp-extension-table .ccp-extension-child td {background:#1b2632;}
@@ -84,7 +84,7 @@ html.ccp-admin-dark #extension .ccp-extension-table .text-muted {color:#a1b0c0;}
             </div>
           </div>
         </fieldset>
-        <div id="extension"></div>
+        <div id="extension">{{ extension_content }}</div>
       </div>
     </div>
   </div>
@@ -109,12 +109,12 @@ $('select[name="type"]').on('change', function() {
             if (window.CodeCartExtensionSort) { window.CodeCartExtensionSort.apply(); }
 		},
 		error: function(xhr, ajaxOptions, thrownError) {
-			alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+			CodeCartAdmin.ajaxError(xhr, thrownError);
 		}
 	});
 });
 
-$('select[name="type"]').trigger('change');
+{% if not extension_content %}$('select[name="type"]').trigger('change');{% endif %}
 
 $('#extension').on('click', '.btn-success', function(e) {
 	e.preventDefault();
@@ -135,7 +135,7 @@ $('#extension').on('click', '.btn-success', function(e) {
             if (window.CodeCartExtensionSort) { window.CodeCartExtensionSort.apply(); }
 		},
 		error: function(xhr, ajaxOptions, thrownError) {
-			alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+			CodeCartAdmin.ajaxError(xhr, thrownError);
 		}
 	});
 });
@@ -169,12 +169,12 @@ $('#extension').on('click', '.btn-danger, .btn-warning', function(e) {
 						$('select[name="type"]').trigger('change');
 					},
 					error: function(xhr, ajaxOptions, thrownError) {
-						alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+						CodeCartAdmin.ajaxError(xhr, thrownError);
 					}
 				});
 			},
 			error: function(xhr, ajaxOptions, thrownError) {
-				alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+				CodeCartAdmin.ajaxError(xhr, thrownError);
 			}
 		});
 	}
@@ -182,4 +182,4 @@ $('#extension').on('click', '.btn-danger, .btn-warning', function(e) {
 //--></script>
   {% endif %}
 </div>
-{{ footer }} 
+{{ footer }}

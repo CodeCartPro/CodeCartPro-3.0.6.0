@@ -1,5 +1,5 @@
 {{ header }}{{ column_left }}
-<div id="content">
+<div id="content" class="ccp-document-admin">
   <div class="page-header">
     <div class="container-fluid">
       <div class="pull-right">
@@ -24,12 +24,12 @@
         <h3 class="panel-title"><i class="fa fa-pencil"></i> {{ text_form }}</h3>
       </div>
       <div class="panel-body">
-        <form action="{{ action }}" method="post" enctype="multipart/form-data" id="form-download" class="form-horizontal">
+        <form action="{{ action }}" method="post" enctype="multipart/form-data" id="form-download" class="form-horizontal ccp-doc-form">
           <div class="form-group required">
             <label class="col-sm-2 control-label">{{ entry_name }}</label>
             <div class="col-sm-10">
               {% for language in languages %}
-              <div class="input-group"> <span class="input-group-addon"><img src="language/{{ language.code }}/{{ language.code }}.png" title="{{ language.name }}" /></span>
+              <div class="input-group"> <span class="input-group-addon"><img src="language/{{ language.code }}/{{ language.code }}.png" title="{{ language.name }}" alt="{{ language.name }}"{% if codecart_language_flags[language.code] is defined and (language.image|default('') in ['', language.code ~ '.png']) %} width="16" height="12" srcset="{{ codecart_language_flags[language.code]|e('html_attr') }} 1x"{% endif %} /></span>
                 <input type="text" name="download_description[{{ language.language_id }}][name]" value="{{ download_description[language.language_id] ? download_description[language.language_id].name }}" placeholder="{{ entry_name }}" class="form-control" />
               </div>
               {% if error_name[language.language_id] %}
@@ -97,18 +97,18 @@ $('#button-upload').on('click', function() {
 				},
 				success: function(json) {
 					if (json['error']) {
-						alert(json['error']);
+						CodeCartAdmin.toast('danger', json['error']);
 					}
 
 					if (json['success']) {
-						alert(json['success']);
+						CodeCartAdmin.toast('success', json['success']);
 
 						$('input[name=\'filename\']').val(json['filename']);
 						$('input[name=\'mask\']').val(json['mask']);
 					}
 				},
 				error: function(xhr, ajaxOptions, thrownError) {
-					alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+					CodeCartAdmin.ajaxError(xhr, thrownError);
 				}
 			});
 		}

@@ -1,4 +1,27 @@
 <?php
+$_['text_product_images'] = 'Product photo display';
+$_['text_image_common'] = 'Common defaults';
+$_['text_image_catalog'] = 'Catalog cards';
+$_['text_image_gallery'] = 'Product gallery';
+$_['text_image_thumbnail'] = 'Thumbnails';
+$_['text_image_inherit'] = 'Use common default';
+$_['entry_image_fit'] = 'Scaling';
+$_['entry_image_background'] = 'Image area background';
+$_['entry_image_upscale'] = 'Maximum enlargement';
+$_['text_image_contain'] = 'Contain: whole image';
+$_['text_image_cover'] = 'Cover: center crop';
+$_['text_image_white'] = 'White';
+$_['text_image_theme'] = 'Transparent (theme background)';
+$_['text_image_dark'] = 'Dark';
+$_['text_image_no_upscale'] = 'Do not enlarge (1x)';
+$_['text_image_upscale_2'] = 'Up to 2x';
+$_['text_image_upscale_3'] = 'Up to 3x';
+$_['text_image_unlimited'] = 'Unlimited';
+$_['help_product_images'] = 'Applies to CodeCart product photos. Originals stay unchanged; background is drawn by the interface. Save with the standard Save button.';
+$_['help_image_fit'] = 'Contain preserves the whole photo; Cover crops centrally.';
+$_['help_image_background'] = 'White is the default image-area background; choose None for transparency or Dark/Theme as needed. This CSS surface is independent of the image file and is used by gallery, catalog and thumbnail contexts; each context can override the common preference. Pixels baked into the source image are never removed.';
+$_['help_image_upscale'] = 'Small photos may lose sharpness when enlarged. Disabled limits scaling to the original size.';
+$_['text_image_preview'] = 'Preview of a small landscape photo. Changes here affect the preview until you save.';
 // *	@source		See SOURCE.txt for source and other copyright.
 // *	@license	GNU General Public License version 3; see LICENSE.txt
 
@@ -51,7 +74,7 @@ $_['error_image_compare']              = 'Compare Image Size dimensions required
 $_['error_image_wishlist']             = 'Wish List Image Size dimensions required!';
 $_['error_image_cart']                 = 'Cart Image Size dimensions required!';
 $_['error_image_location']             = 'Store Image Size dimensions required!';
-// CodeCart PRO RC25 appearance
+// CodeCart PRO appearance
 $_['text_appearance'] = 'Appearance';
 $_['text_storefront_modes'] = 'Storefront modes and compatibility';
 $_['entry_accent_color'] = 'Accent Color';
@@ -144,14 +167,16 @@ $_['help_border_radius'] = 'Controls the main rounding of cards, panels, product
 $_['entry_datetimepicker_theme'] = 'Calendar theme';
 $_['help_datetimepicker_theme'] = 'Light, dark or system appearance for the bundled date/time picker. System is the default: the picker automatically follows the storefront light or dark appearance.';
 $_['entry_gallery_engine'] = 'Image gallery';
-$_['help_gallery_engine'] = 'PhotoSwipe 5.4.4 is the modern touch/zoom gallery. Magnific Popup 1.2.0 remains available for legacy compatibility.';
+$_['help_gallery_engine'] = 'PhotoSwipe 5.4.4 is the built-in touch and zoom gallery.';
 $_['entry_header_phone'] = 'Show phone in header';
 $_['help_header_phone'] = 'Shows the configured store telephone in the storefront header.';
 $_['entry_header_email'] = 'Show email in header';
 $_['help_header_email'] = 'Shows the configured store email address in the storefront header.';
 
-$_['entry_h1_color'] = 'H1 heading color';
-$_['help_h1_color'] = 'Color used specifically for H1 headings. Falls back to the general heading color when unset.';
+$_['entry_h1_color'] = 'H1 color in light mode';
+$_['entry_h1_dark_color'] = 'H1 color in dark mode';
+$_['help_h1_color'] = 'Leave blank to use the storefront accent color for page titles.';
+$_['help_h1_dark_color'] = 'Leave blank to use the default dark-mode heading color.';
 $_['entry_h2_color'] = 'H2 heading color';
 $_['help_h2_color'] = 'Color used specifically for H2 headings. Falls back to the general heading color when unset.';
 
@@ -169,7 +194,7 @@ $_['help_product_extra_tab_status'] = 'Shows one common additional tab on produc
 $_['entry_product_extra_tab_title'] = 'Tab title';
 $_['entry_product_extra_tab_content'] = 'Tab content';
 
-// CodeCart PRO RC86: header navigation modes and selected information pages.
+// CodeCart PRO header navigation modes and selected information pages.
 $_['entry_header_menu_mode'] = 'Header category menu';
 $_['help_header_menu_mode'] = 'Horizontal mode shows categories across the bar. Vertical mode keeps one Catalog button and opens a compact multilevel menu so a long catalog does not wrap onto several header rows.';
 $_['text_header_menu_horizontal'] = 'Horizontal menu';
@@ -188,7 +213,7 @@ $_['help_option_image_switch_status'] = 'When enabled, selecting an option value
 $_['entry_purchase_blocks_status'] = 'Catalog content blocks';
 $_['help_purchase_blocks_status'] = 'Master switch for product and category content blocks: information, tables, sizes, colours and forms. Enabled on a fresh install; with no configured blocks it renders nothing. Existing products, options and attributes are not changed.';
 
-// CodeCart PRO RC87: flexible header menu.
+// CodeCart PRO flexible header menu.
 $_['text_menu_products'] = "Products";
 $_['entry_header_products'] = "Additional menu products";
 $_['help_header_products'] = "Find and add individual products to navigation. Products remain standard OpenCart products.";
@@ -200,3 +225,9 @@ $_['entry_custom_link_sort'] = "Sort order";
 $_['button_custom_link_add'] = "Add link";
 $_['entry_header_product_search'] = "Search product";
 $_['error_image_manufacturer'] = 'Manufacturer Image Size dimensions required!';
+
+$_['entry_product_gallery_mode'] = 'Product photo display';
+$_['text_product_gallery_native'] = 'OpenCart original resize (may add white padding)';
+$_['text_product_gallery_contain'] = 'Fit whole photo, fill available side (no added pixels)';
+$_['help_product_gallery_mode'] = 'Fit is recommended: main and additional photos scale proportionally inside the frame, without cropping, composited padding or backgrounds. Native preserves OpenCart legacy resizing and may add white margins inside generated JPEGs. The background control below changes only the gallery frame. Existing background in a photo is not removed.';
+$_['text_image_none'] = 'None (transparent)';

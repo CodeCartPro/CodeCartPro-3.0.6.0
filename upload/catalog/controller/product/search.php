@@ -14,12 +14,19 @@ class ControllerProductSearch extends Controller {
 
 		$this->load->model('tool/image');
 
+		foreach (array('search', 'tag', 'category_id', 'sub_category', 'description', 'sort', 'order', 'limit') as $key) {
+			if (isset($this->request->get[$key]) && !is_string($this->request->get[$key]) && !is_int($this->request->get[$key])) {
+				unset($this->request->get[$key]);
+			}
+		}
+
 		if (isset($this->request->get['search'])) {
 			$search = trim(preg_replace('/\s+/u', ' ', (string)$this->request->get['search']));
 		} else {
 			$search = '';
 		}
-		$search_too_short = ($search !== '' && utf8_strlen($search) < 2);
+		$search_too_short = isset($this->request->get['search']) && ($search !== '' || empty($this->request->get['tag']))
+			&& utf8_strlen(html_entity_decode($search, ENT_QUOTES, 'UTF-8')) < 2;
 
 		// Tags are searched only when an explicit tag parameter is supplied.
 		// Do not mirror every free-text query into tags: it makes short/noisy searches far too broad.
@@ -59,8 +66,10 @@ class ControllerProductSearch extends Controller {
 			$order = 'ASC';
 		}
 
-		if (isset($this->request->get['page'])) {
-			$page = (int)$this->request->get['page'];
+		$rawPage=$this->request->get['page']??null;
+        if ($rawPage!==null) { $this->request->get['page']=\CodeCart\Core\SeoPolicy::pageNumber($rawPage); }
+        if (isset($this->request->get['page'])) {
+			$page = \CodeCart\Core\SeoPolicy::pageNumber($this->request->get['page']);
 		} else {
 			$page = 1;
 		}
@@ -71,8 +80,9 @@ class ControllerProductSearch extends Controller {
 			$limit = $this->config->get('theme_' . $this->config->get('config_theme') . '_product_limit');
 		}
 
-		$search_view = htmlspecialchars((string)$search, ENT_QUOTES, 'UTF-8');
-		$tag_view = htmlspecialchars((string)$tag, ENT_QUOTES, 'UTF-8');
+		// Request values are already HTML-encoded; do not encode the entities again.
+		$search_view = htmlspecialchars((string)$search, ENT_QUOTES, 'UTF-8', false);
+		$tag_view = htmlspecialchars((string)$tag, ENT_QUOTES, 'UTF-8', false);
 
 		if (isset($this->request->get['search'])) {
 			$this->document->setTitle($this->language->get('heading_title') .  ' - ' . $search_view);
@@ -80,9 +90,10 @@ class ControllerProductSearch extends Controller {
 			$this->document->setTitle($this->language->get('heading_title') .  ' - ' . $this->language->get('heading_tag') . $tag_view);
 		} else {
 			$this->document->setTitle($this->language->get('heading_title'));
+		}
 
 		$data['search_action'] = $this->url->link('product/search');
-		}
+		$data['search_input'] = html_entity_decode($search, ENT_QUOTES, 'UTF-8');
 		
 		$this->document->setRobots('noindex,follow');
 
@@ -180,8 +191,9 @@ class ControllerProductSearch extends Controller {
 		$data['search_too_short'] = $search_too_short;
 		$data['text_search_min_length'] = $this->language->get('text_search_min_length');
 
-		if ((isset($this->request->get['search']) || isset($this->request->get['tag'])) && !$search_too_short) {
-			$filter_data = array(
+		if (($search !== '' || $tag !== '') && !$search_too_short) {
+			$limit=max(1,min(10000,(int)$limit));
+        $filter_data = array(
 				'filter_name'         => $search,
 				'filter_tag'          => $tag,
 				'filter_description'  => $description,
@@ -196,30 +208,51 @@ class ControllerProductSearch extends Controller {
 			$product_total = $this->model_catalog_product->getTotalProducts($filter_data);
 			$data['search_correction'] = '';
 			$data['search_suggestion_href'] = '';
-			if ($product_total === 0 && utf8_strlen($search) >= 2 && !isset($this->request->get['tag'])) {
-				$corrected_search = $this->suggestSearchCorrection($search, $this->model_catalog_product->getSearchSuggestionTerms(400));
-				if ($corrected_search !== '' && utf8_strtolower($corrected_search) !== utf8_strtolower($search)) {
+			// Nothing found: try the words with spelling mistakes fixed, also for the query typed on
+			// the other keyboard layout, and show what was found for the corrected words.
+			$corrected_search = '';
+			if ((int)$product_total === 0 && utf8_strlen($search) >= 2 && !isset($this->request->get['tag'])) {
+				$vocabulary = $this->model_catalog_product->getSearchVocabulary();
+				foreach (array_merge(array($search), \CodeCart\Core\SmartSearch::alternatives($search)) as $candidate) {
+					$candidate = \CodeCart\Core\SmartSearch::correct($candidate, $vocabulary);
+					if ($candidate === '') {
+						continue;
+					}
 					$corrected_filter = $filter_data;
-					$corrected_filter['filter_name'] = $corrected_search;
+					$corrected_filter['filter_name'] = $candidate;
 					$corrected_total = $this->model_catalog_product->getTotalProducts($corrected_filter);
 					if ($corrected_total > 0) {
-						$data['search_correction'] = sprintf($this->language->get('text_search_suggestion'), $corrected_search);
-						$suggestion_url = 'search=' . rawurlencode($corrected_search);
+						$corrected_search = $candidate;
+						$filter_data = $corrected_filter;
+						$product_total = $corrected_total;
+						$data['search_correction'] = sprintf($this->language->get('text_search_corrected'), $candidate);
+						$suggestion_url = 'search=' . rawurlencode($candidate);
 						if ($description) { $suggestion_url .= '&description=true'; }
 						if ($category_id) { $suggestion_url .= '&category_id=' . (int)$category_id; }
 						if ($sub_category) { $suggestion_url .= '&sub_category=true'; }
 						$data['search_suggestion_href'] = $this->url->link('product/search', $suggestion_url);
+						break;
 					}
 				}
 			}
 
+			if ((new \CodeCart\Core\SeoPolicy($this->registry))->handlePagination('product/search',$rawPage,(int)$product_total,(int)$limit)) { return; }
 			$results = $this->model_catalog_product->getProducts($filter_data);
 
+			if ($page === 1 && !preg_match('/bot|crawl|spider|slurp|headless|preview/i', (string)(isset($this->request->server['HTTP_USER_AGENT']) ? $this->request->server['HTTP_USER_AGENT'] : '')) && isset($this->request->get['search'])) {
+				try {
+					\CodeCart\Core\SearchStats::record($this->db, (int)$this->config->get('config_store_id'), (int)$this->config->get('config_language_id'), $search, count($results), $corrected_search);
+				} catch (\Throwable $e) {
+					// Statistics are optional and must never break the search; the table is created by the next update run.
+					$this->log->write('Search statistics: ' . $e->getMessage());
+				}
+			}
+
 			$card_attributes = array();
-			$card_mode = (string)$this->config->get('theme_default_product_card_content');
-			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'attributes';
-			$card_attribute_limit = max(1, min(10, (int)$this->config->get('theme_default_product_card_attribute_limit')));
-			if (!$this->config->get('theme_default_product_card_attribute_limit')) { $card_attribute_limit = 3; }
+			$card_theme = 'theme_' . $this->config->get('config_theme') . '_';
+			$card_mode = (string)$this->config->get($card_theme . 'product_card_content');
+			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'both';
+			$card_attribute_limit = $this->config->get($card_theme . 'product_card_attribute_limit') ? max(1, min(10, (int)$this->config->get($card_theme . 'product_card_attribute_limit'))) : 4;
 			if (in_array($data['card_content'], array('attributes','both'), true) && $results) {
 				$product_ids = array();
 				foreach ($results as $card_product) { $product_ids[] = (int)$card_product['product_id']; }
@@ -228,9 +261,9 @@ class ControllerProductSearch extends Controller {
 
 			foreach ($results as $result) {
 				if ($result['image']) {
-					$image = $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')));
 				} else {
-					$image = $this->model_tool_image->resize('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : $this->model_tool_image->resize('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')));
 				}
 
 				if ($this->customer->isLogged() || !$this->config->get('config_customer_price')) {
@@ -249,13 +282,8 @@ class ControllerProductSearch extends Controller {
 	
 				$tax = \CodeCart\Core\TaxDisplay::secondary($this->registry, $tax_price, (int)$result['tax_class_id'], isset($result['tax_display_mode']) ? $result['tax_display_mode'] : 'inherit');
 
-				if ($this->config->get('config_review_status')) {
-					$rating = (int)$result['rating'];
-				} else {
-					$rating = false;
-				}
-
 				$data['products'][] = array(
+                    'image_size' => $this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductImageSize(!empty($result['image']) ? $result['image'] : 'no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : array(),
 					'product_id'  => $result['product_id'],
 					'attributes'   => isset($card_attributes[(int)$result['product_id']]) ? $card_attributes[(int)$result['product_id']] : array(),
 					'can_buy'      => (int)$result['quantity'] > 0,
@@ -447,7 +475,7 @@ class ControllerProductSearch extends Controller {
 
 			$data['results'] = sprintf($this->language->get('text_pagination'), ($product_total) ? (($page - 1) * $limit) + 1 : 0, ((($page - 1) * $limit) > ($product_total - $limit)) ? $product_total : ((($page - 1) * $limit) + $limit), $product_total, ceil($product_total / $limit));
 
-			if (isset($this->request->get['search']) && $this->config->get('config_customer_search')) {
+			if ($page === 1 && trim((string)$search) !== '' && isset($this->request->get['search']) && $this->config->get('config_customer_search') && $this->config->get('codecart_legacy_search_detail_status') && !preg_match('/bot|crawl|spider|slurp|headless|preview/i', (string)($this->request->server['HTTP_USER_AGENT'] ?? ''))) {
 				$this->load->model('account/search');
 
 				if ($this->customer->isLogged()) {
@@ -495,48 +523,97 @@ class ControllerProductSearch extends Controller {
 		$this->response->setOutput($this->load->view('product/search', $data));
 	}
 
-	private function suggestSearchCorrection($query, array $terms) {
-		$query = trim(preg_replace('/\s+/u', ' ', (string)$query));
-		if ($query === '') { return ''; }
-		$vocab = array();
-		foreach ($terms as $term) {
-			foreach (preg_split('/[^\p{L}\p{N}]+/u', utf8_strtolower((string)$term), -1, PREG_SPLIT_NO_EMPTY) as $word) {
-				$length = utf8_strlen($word);
-				if ($length >= 4 && $length <= 32 && !preg_match('/\d/u', $word)) { $vocab[$word] = true; }
+	/**
+	 * Live suggestions for the header search box: a few products and categories as JSON.
+	 * Uses the same product search as the results page; nothing is recorded in the search statistics.
+	 */
+	public function suggest() {
+		$this->load->language('product/search');
+		$this->load->language('common/search');
+
+		$json = array('products' => array(), 'categories' => array());
+		$query = isset($this->request->get['q']) && is_string($this->request->get['q']) ? utf8_substr(trim(preg_replace('/\s+/u', ' ', $this->request->get['q'])), 0, 64) : '';
+
+		if (utf8_strlen($query) >= 2) {
+			$guard = (new \CodeCart\Core\SpamService($this->registry))->consume('search_suggest', 120, 60, 0);
+
+			if (empty($guard['allowed'])) {
+				$this->response->setStatusCode(429);
+				$this->response->addHeader('Retry-After: ' . (int)$guard['retry_after']);
+				$json['retry_after'] = (int)$guard['retry_after'];
+			} else {
+				$this->load->model('catalog/product');
+				$this->load->model('catalog/category');
+				$this->load->model('tool/image');
+
+				$shown = $query;
+				list($products, $categories) = $this->suggestMatches($shown);
+
+				if (!$products && !$categories && utf8_strlen($query) >= 3) {
+					$vocabulary = $this->model_catalog_product->getSearchVocabulary();
+					foreach (array_merge(array($query), \CodeCart\Core\SmartSearch::alternatives($query)) as $candidate) {
+						$candidate = \CodeCart\Core\SmartSearch::correct($candidate, $vocabulary);
+						if ($candidate === '') {
+							continue;
+						}
+						list($products, $categories) = $this->suggestMatches($candidate);
+						if ($products || $categories) {
+							$shown = $candidate;
+							$json['notice'] = sprintf($this->language->get('text_search_corrected'), $candidate);
+							break;
+						}
+					}
+				}
+
+				$show_price = $this->customer->isLogged() || !$this->config->get('config_customer_price');
+				$image_width = 80;
+				$image_height = 80;
+
+				foreach ($products as $product) {
+					$tax_mode = isset($product['tax_display_mode']) ? $product['tax_display_mode'] : 'inherit';
+					$has_special = !is_null($product['special']) && (float)$product['special'] >= 0;
+
+					$json['products'][] = array(
+						'name'    => html_entity_decode($product['name'], ENT_QUOTES, 'UTF-8'),
+						'href'    => str_replace('&amp;', '&', $this->url->link('product/product', 'product_id=' . (int)$product['product_id'])),
+						'thumb'   => $this->model_tool_image->productImage($product['image'] ? $product['image'] : 'no_image.webp', $image_width, $image_height),
+						'price'   => $show_price ? \CodeCart\Core\TaxDisplay::primary($this->registry, $product['price'], (int)$product['tax_class_id'], $tax_mode) : false,
+						'special' => $show_price && $has_special ? \CodeCart\Core\TaxDisplay::primary($this->registry, $product['special'], (int)$product['tax_class_id'], $tax_mode) : false
+					);
+				}
+
+				foreach ($categories as $category) {
+					$json['categories'][] = array(
+						'name' => html_entity_decode($category['name'], ENT_QUOTES, 'UTF-8'),
+						'href' => str_replace('&amp;', '&', $this->url->link('product/category', 'path=' . ($category['path'] !== null && $category['path'] !== '' ? $category['path'] : (int)$category['category_id'])))
+					);
+				}
+
+				$plain = html_entity_decode($shown, ENT_QUOTES, 'UTF-8');
+				$json['image_width'] = $image_width;
+				$json['image_height'] = $image_height;
+				$json['text_products'] = $this->language->get('text_suggest_products');
+				$json['text_categories'] = $this->language->get('text_suggest_categories');
+				$json['all_href'] = str_replace('&amp;', '&', $this->url->link('product/search', 'search=' . urlencode($plain)));
+				$json['all_text'] = sprintf($this->language->get('text_suggest_all'), $plain);
+				$json['status'] = ($products || $categories) ? sprintf($this->language->get('text_suggest_count'), count($products) + count($categories)) : $this->language->get('text_suggest_none');
 			}
 		}
-		if (!$vocab) { return ''; }
-		$words = preg_split('/\s+/u', $query, -1, PREG_SPLIT_NO_EMPTY);
-		$changed = false;
-		foreach ($words as &$word) {
-			$lower = utf8_strtolower($word); $length = utf8_strlen($lower);
-			if ($length < 4 || $length > 32 || preg_match('/\d/u', $lower) || isset($vocab[$lower])) { continue; }
-			$max_distance = ($length >= 8) ? 2 : 1; $best = ''; $best_distance = $max_distance + 1;
-			foreach ($vocab as $candidate => $_unused) {
-				if (abs(utf8_strlen($candidate) - $length) > $max_distance) { continue; }
-				$distance = $this->unicodeLevenshtein($lower, $candidate, $max_distance);
-				if ($distance < $best_distance) { $best = $candidate; $best_distance = $distance; if ($distance === 1) { break; } }
-			}
-			if ($best !== '' && $best_distance <= $max_distance) { $word = $best; $changed = true; }
-		}
-		unset($word);
-		return $changed ? implode(' ', $words) : '';
+
+		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
+		$this->response->addHeader('X-Content-Type-Options: nosniff');
+		$this->response->setOutput(json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 	}
 
-	private function unicodeLevenshtein($a, $b, $cutoff = 2) {
-		$left = preg_split('//u', $a, -1, PREG_SPLIT_NO_EMPTY);
-		$right = preg_split('//u', $b, -1, PREG_SPLIT_NO_EMPTY);
-		if (abs(count($left) - count($right)) > $cutoff) { return $cutoff + 1; }
-		$previous = range(0, count($right));
-		foreach ($left as $i => $char_left) {
-			$current = array($i + 1); $row_min = $current[0];
-			foreach ($right as $j => $char_right) {
-				$current[$j + 1] = min($current[$j] + 1, $previous[$j + 1] + 1, $previous[$j] + ($char_left === $char_right ? 0 : 1));
-				$row_min = min($row_min, $current[$j + 1]);
-			}
-			if ($row_min > $cutoff) { return $cutoff + 1; }
-			$previous = $current;
-		}
-		return $previous[count($right)];
+	private function suggestMatches($query) {
+		$products = $this->model_catalog_product->getProducts(array(
+			'filter_name' => $query,
+			'sort'        => 'p.sort_order',
+			'order'       => 'ASC',
+			'start'       => 0,
+			'limit'       => 6
+		));
+
+		return array($products, $this->model_catalog_category->searchCategories($query, 3));
 	}
 }

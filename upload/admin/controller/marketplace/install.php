@@ -91,6 +91,10 @@ class ControllerMarketplaceInstall extends Controller {
 	}
 
 	public function preflight() {
+		$this->withInstallerLock('preflightLocked');
+	}
+
+	private function preflightLocked() {
 		$this->load->language('marketplace/install');
 		$json = array();
 		$extension_install_id = isset($this->request->get['extension_install_id']) ? (int)$this->request->get['extension_install_id'] : 0;
@@ -143,6 +147,10 @@ class ControllerMarketplaceInstall extends Controller {
 	}
 
 	public function move() {
+		$this->withInstallerLock('moveLocked');
+	}
+
+	private function moveLocked() {
 		$this->load->language('marketplace/install');
 		$json = array();
 		$extension_install_id = isset($this->request->get['extension_install_id']) ? (int)$this->request->get['extension_install_id'] : 0;
@@ -192,6 +200,10 @@ class ControllerMarketplaceInstall extends Controller {
 	}
 
 	public function xml() {
+		$this->withInstallerLock('xmlLocked');
+	}
+
+	private function xmlLocked() {
 		$this->load->language('marketplace/install');
 		$json = array();
 		$extension_install_id = isset($this->request->get['extension_install_id']) ? (int)$this->request->get['extension_install_id'] : 0;
@@ -314,6 +326,7 @@ class ControllerMarketplaceInstall extends Controller {
 		}
 
 		if (!$json) {
+			// Upload/update is not a new installation: preserve the original date.
 			$directory = DIR_UPLOAD . 'tmp-' . $this->session->data['install'] . '/';
 			
 			if (is_dir($directory)) {
@@ -371,73 +384,177 @@ class ControllerMarketplaceInstall extends Controller {
 		$this->response->setOutput(json_encode($json));
 	}
 
+    /** Hide or restore history without changing installed files; remove only empty, independent records. */
+    public function historyRecord() {
+        $this->load->language('marketplace/install');
+        $json = array();
+        $id = (int)($this->request->post['extension_install_id'] ?? 0);
+        $operation = $this->request->post['operation'] ?? '';
+        if (!$this->user->hasPermission('modify', 'marketplace/install') || ($this->request->server['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $json['error'] = $this->language->get('error_permission');
+        } elseif ($id < 1 || !in_array($operation, array('archive', 'restore', 'remove'), true)) {
+            $json['error'] = $this->language->get('error_history_record');
+        } else {
+            $journal = new \CodeCart\Core\ExtensionInstallJournal();
+            $lock = null;
+            try {
+                $lock = $journal->acquireMutationLock();
+                $this->load->model('setting/extension');
+                $this->load->model('setting/setting');
+                $install = $this->findInstall($id);
+                if (!$install) { throw new \RuntimeException($this->language->get('error_history_record')); }
+                $settings = $this->model_setting_setting->getSetting(\CodeCart\Core\InstallerHistory::SETTING_CODE, 0);
+                $archived = \CodeCart\Core\InstallerHistory::ids($settings[\CodeCart\Core\InstallerHistory::SETTING_KEY] ?? array());
+                // Restoring visibility is always safe. All other operations re-check live ownership under the mutation lock.
+                if ($operation === 'restore') {
+                    $archived = array_values(array_diff($archived, array($id)));
+                } else {
+                    $info = $this->model_setting_extension->getExtensionInstallHistoryInfo(array($id))[$id];
+                    $summary = $journal->has($id) ? $journal->summary($id) : null;
+                    $oldRecord = \CodeCart\Core\InstallerHistory::oldRecord($install['date_added']);
+                    $pendingUpload = (bool)(glob(DIR_UPLOAD . '*.tmp') || glob(DIR_UPLOAD . 'tmp-*'));
+                    $successors = ($operation === 'remove' || empty($info['shared_newer'])) ? $journal->getSuccessorInstallIds($id) : array();
+                    $liveSuccessor = (bool)$this->model_setting_extension->getExistingExtensionInstallIds($successors);
+                    if ($operation === 'archive') {
+                        if (!\CodeCart\Core\InstallerHistory::canArchive($info, $liveSuccessor, $summary, $oldRecord) || ($pendingUpload && !\CodeCart\Core\InstallerHistory::isSuperseded($info, $liveSuccessor))) {
+                            throw new \RuntimeException($this->language->get('error_history_archive'));
+                        }
+                        $archived = \CodeCart\Core\InstallerHistory::ids(array_merge($archived, array($id)));
+                    } else {
+                        $hasPrevious = $journal->has($id) && (bool)$journal->getPreviousModification($id);
+                        if (!\CodeCart\Core\InstallerHistory::canRemoveRecord($info, $summary, (bool)$successors, $hasPrevious, $oldRecord, $pendingUpload)) {
+                            throw new \RuntimeException($this->language->get('error_history_remove'));
+                        }
+                        // Delete a single empty history row only. A conditional SQL guard rechecks absence of live ownership.
+                        $this->model_setting_extension->deleteEmptyExtensionInstall($id);
+                        if ($this->findInstall($id)) { throw new \RuntimeException($this->language->get('error_history_remove')); }
+                        $json['success'] = $this->language->get('text_history_removed');
+                        // Do not touch the persistent journal or other settings; stale archived IDs are harmless and filtered on next archive change.
+                    }
+                }
+                if ($operation !== 'remove') {
+                    $archived = $this->model_setting_extension->getExistingExtensionInstallIds($archived);
+                    $this->model_setting_setting->editSetting(\CodeCart\Core\InstallerHistory::SETTING_CODE, array(\CodeCart\Core\InstallerHistory::SETTING_KEY => $archived), 0);
+                    $json['success'] = $this->language->get($operation === 'archive' ? 'text_history_archived' : 'text_history_restored');
+                }
+                $json['history_only'] = true;
+            } catch (\Throwable $e) {
+                $json['error'] = $this->language->get('error_history_change');
+                $json['detail'] = function_exists('mb_substr') ? mb_substr($e->getMessage(), 0, 1000, 'UTF-8') : substr($e->getMessage(), 0, 1000);
+                if ($this->config->get('error_log')) { $this->log->write('Extension history operation failed: #' . $id . ' ' . $operation . ': ' . $e->getMessage()); }
+            } finally { if (is_resource($lock)) { flock($lock, LOCK_UN); fclose($lock); } }
+        }
+        $this->response->addHeader('Content-Type: application/json');
+        $this->response->setOutput(json_encode($json));
+    }
+
 	public function uninstall() {
 		$this->load->language('marketplace/install');
 		$json = array();
-		$extension_install_id = isset($this->request->get['extension_install_id']) ? (int)$this->request->get['extension_install_id'] : 0;
-
+		$id = (int)($this->request->get['extension_install_id'] ?? 0);
 		if (!$this->user->hasPermission('modify', 'marketplace/install')) {
 			$json['error'] = $this->language->get('error_permission');
-		}
-
-		if (!$json) {
-			$this->load->model('setting/extension');
+		} else {
 			$journal = new \CodeCart\Core\ExtensionInstallJournal();
-			$journalled = $journal->has($extension_install_id);
-
-			if ($journalled) {
-				try {
-					$changed = $journal->detectChangedFiles($extension_install_id);
-					if ($changed) {
-						$json['warning'] = sprintf($this->language->get('warning_uninstall_changed'), count($changed));
-					} else {
-						$result = $journal->uninstall($extension_install_id);
-						if (!empty($result['skipped'])) {
-							$json['error'] = $this->language->get('error_uninstall_restore');
-						}
-					}
-				} catch (\Throwable $e) {
-					$json['error'] = $this->language->get('error_uninstall_restore');
-					if ($this->config->get('error_log')) { $this->log->write('Extension uninstall restore failed: ' . $e->getMessage()); }
+			$lock = null; $snapshot = null; $transaction = false; $committing = false;
+			$context = array('extension_install_id' => $id);
+			try {
+				$lock = $journal->acquireMutationLock();
+				$this->load->model('setting/extension');
+				$this->load->model('setting/modification');
+				$install = $this->findInstall($id);
+				if ($id < 1 || !$install) { throw new \RuntimeException('Extension installation not found.'); }
+				$context['filename'] = $install['filename'];
+				$owned = $this->db->query("SELECT name, version, code FROM `" . DB_PREFIX . "modification` WHERE extension_install_id = " . $id)->rows;
+				$previous = $journal->has($id) ? $journal->getPreviousModification($id) : array();
+				$context['modifications'] = $owned;
+				$context['previous'] = array_intersect_key($previous, array_flip(array('name','version','code','extension_install_id')));
+				$paths = $this->model_setting_extension->getExtensionPathsByExtensionInstallId($id);
+				$successors = array_filter($journal->getSuccessorInstallIds($id), function ($owner) { return (bool)$this->findInstall($owner); });
+				$current = $previous ? $this->model_setting_modification->getModificationByCode((string)$previous['code']) : array();
+				if ($current) { $context['current'] = array_intersect_key($current, array_flip(array('name','version','code','extension_install_id'))); }
+				$foreign = $current && (int)$current['extension_install_id'] !== $id && (int)$current['extension_install_id'] !== (int)($previous['extension_install_id'] ?? 0);
+				$retireInto = 0;
+				if (($foreign || $successors) && ($owned || $paths || ($journal->has($id) && $journal->summary($id)['count']))) {
+					// The usual A -> B upgrade may safely retire A by rebasing B's backups.
+					// Multiple successors, untracked legacy files and incomplete chains fail closed.
+					if ($owned || count($successors) !== 1 || !$journal->has($id)) { throw new \RuntimeException('A different installation depends on this file backup. No files were changed.'); }
+					$retireInto = (int)reset($successors);
+					$successorPrevious = $journal->getPreviousModification($retireInto);
+					$active = $this->model_setting_modification->getModificationByCode((string)($successorPrevious['code'] ?? ''));
+					$context['previous'] = array_intersect_key($successorPrevious, array_flip(array('name','version','code','extension_install_id')));
+					$context['current'] = array_intersect_key($active, array_flip(array('name','version','code','extension_install_id')));
+					if (!$active || (int)$active['extension_install_id'] !== $retireInto) { throw new \RuntimeException('Successor is not the active modification. No files were changed.'); }
 				}
-			} else {
-				// Legacy installs have no CodeCart PRO journal. Keep the historical behaviour only
-				// for paths explicitly recorded by OpenCart.
-				$results = $this->model_setting_extension->getExtensionPathsByExtensionInstallId($extension_install_id);
-				rsort($results);
-				foreach ($results as $result) {
-					$source = $this->logicalToDestination($result['path']);
-					if ($source && is_file($source)) { @unlink($source); }
-					if ($source && is_dir($source) && $this->isDirEmpty($source)) { @rmdir($source); }
+				// Transactions are meaningful only on transactional tables; never delete files on a legacy MyISAM database.
+				$tables = array(DB_PREFIX . 'extension_install', DB_PREFIX . 'extension_path', DB_PREFIX . 'modification');
+				$engines = $this->db->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('" . implode("','", array_map(array($this->db, 'escape'), $tables)) . "')")->rows;
+				if (count($engines) !== count($tables) || array_filter($engines, function ($row) { return strcasecmp((string)$row['ENGINE'], 'InnoDB') !== 0; })) {
+					throw new \RuntimeException('Extension uninstall requires InnoDB installation tables.');
 				}
-			}
-
-			if (!$json) {
-				$this->db->beginTransaction();
-				try {
-					$this->load->model('setting/modification');
-					$this->model_setting_modification->deleteModificationsByExtensionInstallId($extension_install_id);
-					if ($journalled) { $this->restorePreviousModification($extension_install_id); }
-					$paths = $this->model_setting_extension->getExtensionPathsByExtensionInstallId($extension_install_id);
-					foreach ($paths as $path) { $this->model_setting_extension->deleteExtensionPath((int)$path['extension_path_id']); }
-					$this->model_setting_extension->deleteExtensionInstall($extension_install_id);
-					$this->db->commit();
-                    try {
-                        \CodeCart\Core\OcmodState::markDirty('extension_uninstalled', array('extension_install_id' => $extension_install_id));
-                    } catch (\Throwable $stateError) {
-                        // Advisory state only.
-                    }
-					$json['success'] = $this->language->get('text_success');
-				} catch (\Throwable $e) {
-					$this->db->rollback();
-					$json['error'] = $this->language->get('error_uninstall_restore');
-					if ($this->config->get('error_log')) { $this->log->write('Extension uninstall database cleanup failed: ' . $e->getMessage()); }
+				$otherOwners = array();
+				$shared = $this->db->query("SELECT DISTINCT t.path, p.extension_install_id FROM `" . DB_PREFIX . "extension_path` t INNER JOIN `" . DB_PREFIX . "extension_path` p ON t.path = p.path INNER JOIN `" . DB_PREFIX . "extension_install` i ON i.extension_install_id = p.extension_install_id WHERE t.extension_install_id = " . $id . " AND p.extension_install_id <> " . $id)->rows;
+				foreach ($shared as $row) { $otherOwners[$row['path']][] = (int)$row['extension_install_id']; }
+				if ($this->db->beginTransaction() === false) { throw new \RuntimeException('Unable to begin uninstall database transaction.'); }
+				$transaction = true;
+				foreach ($paths as $path) { if (!$this->isAllowedLogicalPath($path['path'])) { throw new \RuntimeException('Unsafe or unsupported recorded extension path.'); } }
+				$snapshot = $retireInto ? $journal->prepareRetirement($id, $retireInto, array_column($paths, 'path'), $otherOwners) : $journal->prepareUninstall($id, array_column($paths, 'path'), $otherOwners);
+				$this->model_setting_modification->deleteModificationsByExtensionInstallId($id);
+				// An obsolete XML-only install may be removed without touching a successor's active XML.
+				if (!$foreign && !$successors) { $this->restorePreviousModification($id); }
+				foreach ($paths as $path) { $this->model_setting_extension->deleteExtensionPath((int)$path['extension_path_id']); }
+				$this->model_setting_extension->deleteExtensionInstall($id);
+				$journal->applyUninstall($snapshot);
+				$committing = true;
+				if ($this->db->commit() === false) { throw new \RuntimeException('Unable to commit uninstall database transaction.'); }
+				$transaction = false; $committing = false;
+				$journal->finishUninstall($snapshot); $snapshot = null;
+				try { \CodeCart\Core\OcmodState::markDirty('extension_uninstalled', array('extension_install_id' => $id)); } catch (\Throwable $stateError) { /* Advisory only. */ }
+				$json['success'] = $this->language->get('text_success');
+			} catch (\Throwable $e) {
+				$recovery = '';
+				if ($transaction) {
+					try { if ($this->db->rollback() === false) { throw new \RuntimeException('Database rollback returned false.'); } } catch (\Throwable $rollbackError) { $recovery = $rollbackError->getMessage(); }
 				}
-			}
+				if ($committing && $recovery === '') {
+					try { if ($this->findInstall($id)) { $committing = false; } } catch (\Throwable $checkError) { $recovery = $checkError->getMessage(); }
+				}
+				if ($snapshot && !$committing && $recovery === '') {
+					try { $journal->recoverUninstall($snapshot); $journal->finishUninstall($snapshot); $snapshot = null; }
+					catch (\Throwable $restoreError) { $recovery = $restoreError->getMessage(); }
+				}
+				$json['error'] = $this->language->get('error_uninstall_restore');
+				$detail = preg_replace('/[\r\n\t]+/', ' ', $e->getMessage());
+				$json['detail'] = function_exists('mb_substr') ? mb_substr($detail, 0, 1000, 'UTF-8') : substr($detail, 0, 1000);
+				if ($this->config->get('error_log')) {
+					$this->log->write('Extension uninstall failed: ' . json_encode($context, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE) . ' reason=' . $e->getMessage() . ($snapshot ? ' recovery=' . $snapshot['directory'] . ' ' . $recovery : ''));
+				}
+			} finally { if (is_resource($lock)) { flock($lock, LOCK_UN); fclose($lock); } }
 		}
-
 		$this->response->addHeader('Content-Type: application/json');
 		$this->response->setOutput(json_encode($json));
+	}
+
+	private function withInstallerLock($method) {
+		$this->load->language('marketplace/install');
+		$lock = null;
+		try {
+			if (!$this->user->hasPermission('modify', 'marketplace/install')) {
+				$this->response->addHeader('Content-Type: application/json');
+				$this->response->setOutput(json_encode(array('error' => $this->language->get('error_permission'))));
+				return;
+			}
+			$lock = (new \CodeCart\Core\ExtensionInstallJournal())->acquireMutationLock();
+			$this->{$method}();
+		} catch (\Throwable $e) {
+			$this->response->addHeader('Content-Type: application/json');
+			$this->response->setOutput(json_encode(array('error' => $this->language->get('error_journal'))));
+			if ($this->config->get('error_log')) { $this->log->write('Extension installer operation failed: ' . $method . ': ' . $e->getMessage()); }
+		} finally { if (is_resource($lock)) { flock($lock, LOCK_UN); fclose($lock); } }
+	}
+
+	private function findInstall($id) {
+		return $this->db->query("SELECT * FROM `" . DB_PREFIX . "extension_install` WHERE extension_install_id = " . (int)$id)->row;
 	}
 
 	private function cleanupFailedInstall($extension_install_id) {
@@ -465,6 +582,18 @@ class ControllerMarketplaceInstall extends Controller {
 		if (!$journal->has($extension_install_id)) { return; }
 		$previous = $journal->getPreviousModification($extension_install_id);
 		if (!$previous || empty($previous['code'])) { return; }
+		// Skip deleted XML-only installations, retaining the original backup chain.
+		$seen = array((int)$extension_install_id => true);
+		while (!empty($previous['extension_install_id']) && !$this->findInstall((int)$previous['extension_install_id'])) {
+			$owner = (int)$previous['extension_install_id'];
+			if (isset($seen[$owner])) { throw new \RuntimeException('Circular modification backup chain.'); }
+			$seen[$owner] = true;
+			if (!$journal->has($owner) || $journal->summary($owner)['status'] !== 'uninstalled' || $journal->summary($owner)['count']) { throw new \RuntimeException('Previous modification owner is missing; manual recovery required.'); }
+			$next = $journal->getPreviousModification($owner);
+			if (!$next) { return; }
+			if ($next['code'] !== $previous['code']) { throw new \RuntimeException('Modification backup chain code mismatch.'); }
+			$previous = $next;
+		}
 		$this->load->model('setting/modification');
 		$current = $this->model_setting_modification->getModificationByCode((string)$previous['code']);
 		if ($current) {
@@ -526,18 +655,6 @@ class ControllerMarketplaceInstall extends Controller {
 		return '';
 	}
 
-	private function isDirEmpty ($dir_name) {
-		if (!is_dir($dir_name)) {
-			return false;
-		}
-		foreach (scandir($dir_name) as $dir_file)
-		{
-			if (!in_array($dir_file, array('.','..'))) {
-				return false;
-			}
-		}
-		return true;
-	}
     private function safeExtractZip(\ZipArchive $zip, $target) {
         $target = rtrim((string)$target, '/\\');
         if ($target === '') { throw new \RuntimeException('Empty extraction target.'); }

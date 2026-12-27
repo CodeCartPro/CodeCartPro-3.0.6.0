@@ -6,6 +6,7 @@ class ControllerCommonCart extends Controller {
 		// Totals
 		$this->load->model('setting/extension');
 
+		/** @var array<int, array{code: string, title: string, value: float, sort_order: int|string}> $totals */
 		$totals = array();
 		$taxes = $this->cart->getTaxes();
 		$total = 0;
@@ -48,6 +49,7 @@ class ControllerCommonCart extends Controller {
 		}
 
 		$data['text_items'] = sprintf($this->language->get('text_items'), $this->cart->countProducts() + (isset($this->session->data['vouchers']) ? count($this->session->data['vouchers']) : 0), $this->currency->format($total, $this->session->data['currency']));
+		$data['text_cart_short'] = $this->language->get('text_cart_short');
 		$data['text_close'] = $this->language->get('text_close');
 		$data['text_quantity'] = $this->language->get('text_quantity');
 
@@ -132,12 +134,21 @@ class ControllerCommonCart extends Controller {
 			);
 		}
 
+		$this->load->model('checkout/free_shipping');
+
+		$data['free_shipping'] = $this->model_checkout_free_shipping->getProgress();
+
 		$commerce_style = (string)$this->config->get('theme_default_commerce_style');
 		$data['commerce_style'] = $commerce_style === 'modern' ? 'modern' : 'standard';
 
-		$data['quick_checkout_enabled'] = (string)$this->config->get('theme_default_commerce_style') === 'modern' && (bool)$this->config->get('config_quick_checkout_status');
-		$data['cart'] = $data['quick_checkout_enabled'] ? $this->url->link('checkout/checkout', '', true) : $this->url->link('checkout/cart');
-		$data['checkout'] = $this->url->link('checkout/checkout', '', true);
+		$checkout_route = \CodeCart\Core\CheckoutRouteResolver::resolve(
+			$this->config, DIR_APPLICATION, defined('DIR_STORAGE') ? DIR_STORAGE : ''
+		);
+		$data['quick_checkout_enabled'] = $checkout_route === 'checkout/checkout'
+			&& (string)$this->config->get('theme_default_commerce_style') === 'modern'
+			&& (bool)$this->config->get('config_quick_checkout_status');
+		$data['cart'] = $data['quick_checkout_enabled'] ? $this->url->link($checkout_route, '', true) : $this->url->link('checkout/cart');
+		$data['checkout'] = $this->url->link($checkout_route, '', true);
 
 		return $this->load->view('common/cart', $data);
 	}

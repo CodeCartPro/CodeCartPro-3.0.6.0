@@ -51,12 +51,18 @@ class ControllerProductCompare extends Controller {
 
 		$data['attribute_groups'] = array();
 
+		$compare_products = array();
+		foreach ($this->model_catalog_product->getProductCardsByIds($this->session->data['compare']) as $compare_product) {
+			$compare_products[(int)$compare_product['product_id']] = $compare_product;
+		}
+		$compare_attributes = $this->model_catalog_product->getProductAttributesByProductIds(array_keys($compare_products));
+
 		foreach ($this->session->data['compare'] as $key => $product_id) {
-			$product_info = $this->model_catalog_product->getProduct($product_id);
+			$product_info = isset($compare_products[(int)$product_id]) ? $compare_products[(int)$product_id] : false;
 
 			if ($product_info) {
 				if ($product_info['image']) {
-					$image = $this->model_tool_image->resize($product_info['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_compare_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_compare_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($product_info['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_compare_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_compare_height')) : $this->model_tool_image->resize($product_info['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_compare_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_compare_height')));
 				} else {
 					$image = false;
 				}
@@ -83,7 +89,7 @@ class ControllerProductCompare extends Controller {
 
 				$attribute_data = array();
 
-				$attribute_groups = $this->model_catalog_product->getProductAttributes($product_id);
+				$attribute_groups = isset($compare_attributes[(int)$product_id]) ? $compare_attributes[(int)$product_id] : array();
 
 				foreach ($attribute_groups as $attribute_group) {
 					foreach ($attribute_group['attribute'] as $attribute) {
@@ -165,7 +171,7 @@ class ControllerProductCompare extends Controller {
 				$this->session->data['compare'][] = $this->request->post['product_id'];
 			}
 
-			$json['success'] = sprintf($this->language->get('text_success'), $this->url->link('product/product', 'product_id=' . $this->request->post['product_id']), $product_info['name'], $this->url->link('product/compare'));
+			$json['success'] = sprintf($this->language->get('text_success'), $this->url->link('product/product', 'product_id=' . $this->request->post['product_id']), htmlspecialchars((string)$product_info['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), $this->url->link('product/compare'));
 
 			$json['total'] = sprintf($this->language->get('text_compare'), (isset($this->session->data['compare']) ? count($this->session->data['compare']) : 0));
 		}

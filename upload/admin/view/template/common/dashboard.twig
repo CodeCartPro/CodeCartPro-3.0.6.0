@@ -1,5 +1,5 @@
 {{ header }}{{ column_left }}
-<div id="content">
+<div id="content" class="ccp-dashboard">
   <div class="page-header">
     <div class="container-fluid">
       <div class="pull-right">
@@ -50,7 +50,7 @@ $('#button-developer').on('click', function() {
 			$('#modal-developer').modal('show');
 		},
 		error: function(xhr, ajaxOptions, thrownError) {
-			alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+			CodeCartAdmin.ajaxError(xhr, thrownError);
 		}
 	});	
 });	

@@ -217,7 +217,7 @@ class ControllerBlogArticle extends Controller {
 		if (isset($this->request->get['sort'])) {
 			$sort = $this->request->get['sort'];
 		} else {
-			$sort = 'pd.name';
+			$sort = 'p.sort_order';
 		}
 
 		if (isset($this->request->get['order'])) {
@@ -232,7 +232,9 @@ class ControllerBlogArticle extends Controller {
 			$page = 1;
 		}
 
+		$filter_category_id = !empty($this->request->get['filter_category_id']) ? max(0, (int)$this->request->get['filter_category_id']) : 0;
 		$url = '';
+        if ($filter_category_id) { $url .= '&filter_category_id=' . $filter_category_id; }
 
 		if (isset($this->request->get['filter_name'])) {
 			$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -277,10 +279,15 @@ class ControllerBlogArticle extends Controller {
 		$data['enabled'] = $this->url->link('blog/article/enable', 'user_token=' . $this->session->data['user_token'] . $url, true);
         $data['disabled'] = $this->url->link('blog/article/disable', 'user_token=' . $this->session->data['user_token'] . $url, true);
 
-		$data['articles'] = array();
+        $data['filter_category_id'] = $filter_category_id;
+        $this->load->model('blog/category');
+        $data['filter_blog_categories'] = $this->model_blog_category->getCategories(array('sort' => 'name', 'order' => 'ASC', 'start' => 0, 'limit' => 10000));
+        $data['entry_filter_category'] = $this->language->get('entry_filter_category');
+        $data['articles'] = array();
 
 		$filter_data = array(
 			'filter_name'	  => $filter_name,
+            'filter_category_id' => $filter_category_id,
 			'filter_status'   => $filter_status,
 			'filter_noindex'  => $filter_noindex,
 			'sort'            => $sort,
@@ -304,15 +311,27 @@ class ControllerBlogArticle extends Controller {
 
 			$data['articles'][] = array(
 				'article_id' => $result['article_id'],
+				'sort_order' => (int)$result['sort_order'],
 				'image'      => $image,
 				'name'       => $result['name'],
+				'status_value' => (int)$result['status'],
+				'noindex_value' => (int)$result['noindex'],
 				'status'     => ($result['status']) ? $this->language->get('text_enabled') : $this->language->get('text_disabled'),
 				'noindex'    => ($result['noindex']) ? $this->language->get('text_enabled') : $this->language->get('text_disabled'),
+				'viewed' => (int)($result['viewed'] ?? 0),
 				'date_added' => !empty($result['date_added']) ? date($this->language->get('date_format_short'), strtotime($result['date_added'])) : '',
 				'href_shop'  => HTTP_CATALOG . 'index.php?route=blog/article&article_id=' . ($result['article_id']),
 				'edit'       => $this->url->link('blog/article/edit', 'user_token=' . $this->session->data['user_token'] . '&article_id=' . $result['article_id'] . $url, true)
 			);
 		}
+
+		$data['text_blog_quick_save_failed'] = $this->language->get('text_blog_quick_save_failed');
+		$data['blog_toggle_allowed'] = $this->user->hasPermission('modify', 'blog/article');
+		$data['blog_toggle_url'] = $this->url->link('blog/article/quickToggle', 'user_token=' . $this->session->data['user_token'], true);
+		$data['category_tree_edit_url'] = str_replace('&amp;', '&', $this->url->link('blog/article/quickSortOrder', 'user_token=' . $this->session->data['user_token'], true));
+		$this->load->language('catalog/category_tree');
+		$data['tree_sort'] = $this->language->get('tree_sort');
+		$data['tree_error'] = $this->language->get('tree_error');
 
 		$data['user_token'] = $this->session->data['user_token'];
 
@@ -347,6 +366,7 @@ class ControllerBlogArticle extends Controller {
 		}
 
 		$url = '';
+        if ($filter_category_id) { $url .= '&filter_category_id=' . $filter_category_id; }
 
 		if (isset($this->request->get['filter_name'])) {
 			$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -374,9 +394,11 @@ class ControllerBlogArticle extends Controller {
 		$data['sort_status'] = $this->url->link('blog/article', 'user_token=' . $this->session->data['user_token'] . '&sort=p.status' . $url, true);
 		$data['sort_noindex'] = $this->url->link('blog/article', 'user_token=' . $this->session->data['user_token'] . '&sort=p.noindex' . $url, true);
 		$data['sort_date_added'] = $this->url->link('blog/article', 'user_token=' . $this->session->data['user_token'] . '&sort=p.date_added' . $url, true);
+		$data['sort_viewed'] = $this->url->link('blog/article', 'user_token=' . $this->session->data['user_token'] . '&sort=p.viewed' . $url, true);
 		$data['sort_order'] = $this->url->link('blog/article', 'user_token=' . $this->session->data['user_token'] . '&sort=p.sort_order' . $url, true);
 
 		$url = '';
+        if ($filter_category_id) { $url .= '&filter_category_id=' . $filter_category_id; }
 
 		if (isset($this->request->get['filter_name'])) {
 			$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -418,6 +440,11 @@ class ControllerBlogArticle extends Controller {
 		$data['header'] = $this->load->controller('common/header');
 		$data['column_left'] = $this->load->controller('common/column_left');
 		$data['footer'] = $this->load->controller('common/footer');
+
+		$this->load->language('catalog/quality');
+		$data['quality_endpoint'] = str_replace('&amp;', '&', $this->url->link('blog/article/quality', 'user_token=' . $this->session->data['user_token'], true));
+		$data['quality_toggle'] = $this->language->get('quality_toggle');
+		$data['quality_count_label'] = $this->language->get('quality_count');
 
 		$this->response->setOutput($this->load->view('blog/article_list', $data));
 	}
@@ -525,6 +552,21 @@ class ControllerBlogArticle extends Controller {
 			$data['heading_title'] = $data['article_description'][$language_id]['name'];
 		}
 
+		require_once(DIR_SYSTEM . 'library/codecart/schema_types.php');
+		$schema_id = isset($this->request->get['article_id']) ? (int)$this->request->get['article_id'] : 0;
+		$data['schema_type'] = isset($this->request->post['schema_type'])
+			? CodeCartSchemaTypes::normalize('article', $this->request->post['schema_type'])
+			: CodeCartSchemaTypes::get($this->db, 'article', $schema_id);
+		$data['schema_type_options'] = array(
+			'auto' => $this->language->get('text_schema_auto'),
+			'BlogPosting' => $this->language->get('text_schema_blogposting'),
+			'Article' => $this->language->get('text_schema_article'),
+			'NewsArticle' => $this->language->get('text_schema_newsarticle'),
+			'none' => $this->language->get('text_schema_none')
+		);
+		$data['entry_schema_type'] = $this->language->get('entry_schema_type');
+		$data['help_schema_type'] = $this->language->get('help_schema_type');
+
 		if (isset($this->request->post['image'])) {
 			$data['image'] = $this->request->post['image'];
 		} elseif (!empty($article_info)) {
@@ -620,8 +662,10 @@ class ControllerBlogArticle extends Controller {
 
 		$data['article_categories'] = array();
 
+		$category_info_rows = $this->model_blog_category->getCategoriesByIds((array)$categories);
+
 		foreach ($categories as $blog_category_id) {
-			$category_info = $this->model_blog_category->getCategory($blog_category_id);
+			$category_info = isset($category_info_rows[(int)$blog_category_id]) ? $category_info_rows[(int)$blog_category_id] : array();
 
 			if ($category_info) {
 				$data['article_categories'][] = array(
@@ -675,8 +719,10 @@ class ControllerBlogArticle extends Controller {
 
 		$data['article_downloads'] = array();
 
+		$download_info_rows = $this->model_catalog_download->getDownloadsByIds((array)$article_downloads);
+
 		foreach ($article_downloads as $download_id) {
-			$download_info = $this->model_catalog_download->getDownload($download_id);
+			$download_info = isset($download_info_rows[(int)$download_id]) ? $download_info_rows[(int)$download_id] : array();
 
 			if ($download_info) {
 				$data['article_downloads'][] = array(
@@ -696,8 +742,10 @@ class ControllerBlogArticle extends Controller {
 
 		$data['article_relateds'] = array();
 
+		$related_info_rows = $this->model_blog_article->getArticlesByIds((array)$articles);
+
 		foreach ($articles as $article_id) {
-			$related_info = $this->model_blog_article->getArticle($article_id);
+			$related_info = isset($related_info_rows[(int)$article_id]) ? $related_info_rows[(int)$article_id] : array();
 
 			if ($related_info) {
 				$data['article_relateds'][] = array(
@@ -718,8 +766,10 @@ class ControllerBlogArticle extends Controller {
 		$data['product_relateds'] = array();
 		$this->load->model('catalog/product');
 
+		$product_info_rows = $this->model_catalog_product->getProductsByIds((array)$products);
+
 		foreach ($products as $product_id) {
-			$product_info = $this->model_catalog_product->getProduct($product_id);
+			$product_info = isset($product_info_rows[(int)$product_id]) ? $product_info_rows[(int)$product_id] : array();
 
 			if ($product_info) {
 				$data['product_relateds'][] = array(
@@ -900,6 +950,48 @@ class ControllerBlogArticle extends Controller {
 		return !$this->error;
 	}
 
+
+	/** Change one article flag without bypassing validation or touching other fields. */
+	public function quickToggle() {
+		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
+		$this->response->addHeader('Cache-Control: no-store');
+		$json = array();
+		$token = isset($this->request->get['user_token']) ? (string)$this->request->get['user_token'] : '';
+		$expected = isset($this->session->data['user_token']) ? (string)$this->session->data['user_token'] : '';
+		if (!isset($this->request->server['REQUEST_METHOD']) || strtoupper((string)$this->request->server['REQUEST_METHOD']) !== 'POST'
+			|| $token === '' || $expected === '' || !hash_equals($expected, $token)
+			|| !$this->user->hasPermission('access', 'blog/article')
+			|| !$this->user->hasPermission('modify', 'blog/article')) {
+			$this->response->setStatusCode(403);
+			$json['error'] = 'forbidden';
+		} else {
+			$id = isset($this->request->post['article_id']) ? (int)$this->request->post['article_id'] : 0;
+			$field = isset($this->request->post['field']) ? (string)$this->request->post['field'] : '';
+			$value = isset($this->request->post['value']) ? (string)$this->request->post['value'] : '';
+			if ($id <= 0 || !in_array($field, array('status','noindex'), true) || !in_array($value, array('0','1'), true)) {
+				$this->response->setStatusCode(400);
+				$json['error'] = 'invalid_value';
+			} else {
+				try {
+					$this->load->model('blog/article');
+					$article = $this->model_blog_article->getArticle($id);
+					if (!$article) {
+						$this->response->setStatusCode(404);
+						$json['error'] = 'not_found';
+					} else {
+						$this->model_blog_article->editArticleFlag($id, $field, (int)$value);
+						$json = array('success' => true, 'article_id' => $id, 'field' => $field, 'value' => (int)$value);
+					}
+				} catch (\Throwable $e) {
+					$this->log->write('Blog quick toggle failed: code=' . (int)$e->getCode());
+					$this->response->setStatusCode(500);
+					$json['error'] = 'save_failed';
+				}
+			}
+		}
+		$this->response->setOutput(json_encode($json));
+	}
+
 	public function autocomplete() {
 		$json = array();
 
@@ -938,4 +1030,48 @@ class ControllerBlogArticle extends Controller {
 		$this->response->addHeader('Content-Type: application/json');
 		$this->response->setOutput(json_encode($json));
 	}
+	/** Read-only, bounded completeness details for currently visible catalog rows. */
+	public function quality() {
+		require_once(DIR_SYSTEM . 'library/codecart/src/CatalogQuality.php');
+		\CodeCart\Core\CatalogQuality::respond($this->registry, 'article');
+	}
+
+
+	/** Inline article sort order. Description, content, SEO and publication remain unchanged. */
+	public function quickSortOrder() {
+		$this->load->language('catalog/category_tree');
+		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
+		$this->response->addHeader('Cache-Control: no-store');
+		$this->response->addHeader('X-Content-Type-Options: nosniff');
+		$json = array('success' => false);
+		$token = isset($this->request->get['user_token']) && is_string($this->request->get['user_token']) ? $this->request->get['user_token'] : '';
+		$expected = isset($this->session->data['user_token']) ? (string)$this->session->data['user_token'] : '';
+		$post = $this->request->post;
+		$valid = function ($value, $positive = false) {
+			return is_string($value)
+				&& preg_match($positive ? '/^[1-9][0-9]{0,9}$/D' : '/^-?[0-9]{1,7}$/D', $value)
+				&& (int)$value >= ($positive ? 1 : -999999) && (int)$value <= ($positive ? 2147483647 : 999999);
+		};
+		if (($this->request->server['REQUEST_METHOD'] ?? '') !== 'POST' || ($post['action'] ?? '') !== 'sort'
+			|| !$valid($post['id'] ?? null, true) || !$valid($post['value'] ?? null) || !$valid($post['expected'] ?? null)) {
+			$this->response->setStatusCode(400);
+			$json['error'] = $this->language->get('tree_error');
+		} elseif ($token === '' || $expected === '' || !hash_equals($expected, $token)
+			|| !$this->user->hasPermission('access', 'blog/article') || !$this->user->hasPermission('modify', 'blog/article')) {
+			$this->response->setStatusCode(403);
+			$json['error'] = $this->language->get('tree_error');
+		} else {
+			try {
+				require_once(DIR_SYSTEM . 'library/codecart/src/AdminCategoryTreeEditor.php');
+				$json['value'] = \CodeCart\Core\AdminCategoryTreeEditor::quickSort($this->registry, 'article', (int)$post['id'], (int)$post['value'], (int)$post['expected']);
+				$json['success'] = true;
+			} catch (\Throwable $e) {
+				$this->log->write('Article sort update: ' . $e->getMessage());
+				$this->response->setStatusCode(409);
+				$json['error'] = $this->language->get('tree_error');
+			}
+		}
+		$this->response->setOutput(json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+	}
+
 }

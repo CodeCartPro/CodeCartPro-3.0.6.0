@@ -1,4 +1,8 @@
 <?php
+// Only one marker check on ordinary requests.
+if (defined('DIR_LOGS') && ($ccMarkerTime = @filemtime(rtrim(DIR_LOGS, '/\\') . '/codecart-profiler.enabled')) !== false && $ccMarkerTime >= time()-900) {
+    \CodeCart\Core\RequestProfiler::begin();
+}
 // Registry
 $registry = new Registry();
 
@@ -7,9 +11,11 @@ $config = new Config();
 $config->load('default');
 $config->load($application_config);
 $registry->set('config', $config);
+// Share the request registry with the opt-in mail transport auditor.
+\CodeCart\Core\MailAudit::bind($registry);
 
 // Log
-$log = new Log($config->get('error_filename'));
+$log = new Log($config->get('error_filename'), true);
 $registry->set('log', $log);
 
 date_default_timezone_set($config->get('date_timezone'));
@@ -46,7 +52,7 @@ set_error_handler(function($code, $message, $file, $line) use($log, $config) {
 	}
 
 	if ($config->get('error_display')) {
-		echo '<b>' . $error . '</b>: ' . $message . ' in <b>' . $file . '</b> on line <b>' . $line . '</b>';
+		echo '<b>' . $error . '</b>: ' . htmlspecialchars((string)$message, ENT_QUOTES, 'UTF-8') . ' in <b>' . htmlspecialchars((string)$file, ENT_QUOTES, 'UTF-8') . '</b> on line <b>' . (int)$line . '</b>';
 	}
 
 	if ($config->get('error_log')) {
@@ -89,14 +95,10 @@ set_exception_handler(function($exception) use($log, $config, $registry) {
 	}
 	// This renderer needs neither a working database nor the template engine.
 	require_once(DIR_SYSTEM . 'helper/error_page.php');
-	$language = (string)$config->get('config_language');
-	if ($registry->has('session') && isset($registry->get('session')->data['language'])) {
-		$language = (string)$registry->get('session')->data['language'];
-	}
-	if (!in_array($language, array('en-gb', 'ru-ru', 'uk-ua'), true)) {
-		$preferred = strtolower(substr((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''), 0, 2));
-		$language = array('ru' => 'ru-ru', 'uk' => 'uk-ua')[$preferred] ?? 'en-gb';
-	}
+	// Never derive the error-page default from config_language, the browser,
+	// or a session initialized automatically from the old ocStore settings.
+	$area = defined('DIR_APPLICATION') && strtolower(basename(rtrim(DIR_APPLICATION, '/\\'))) === 'admin' ? 'admin' : 'catalog';
+	$language = codecart_error_requested_language($area, $registry);
 	$home = defined('HTTP_SERVER') ? HTTP_SERVER : '/';
 	if (defined('DIR_CATALOG') && defined('HTTP_CATALOG')) { $home = HTTP_CATALOG; }
 	echo codecart_error_page($language, $home);
@@ -160,6 +162,7 @@ unset($env_db_map, $env_name, $env_value, $config_key);
 // Database
 if ($config->get('db_autostart')) {
 	$db_engine = strtolower((string)$config->get('db_engine'));
+	if ($db_engine === 'mpdo') { $db_engine = 'pdo'; }
 	$has_mysqli = extension_loaded('mysqli');
 	$has_pdo_mysql = extension_loaded('pdo') && extension_loaded('pdo_mysql');
 
@@ -268,6 +271,7 @@ $registry->set('codecart_service_container', new \CodeCart\Core\ServiceContainer
 $registry->set('codecart_extension_points', new \CodeCart\Core\ExtensionPoints());
 $registry->set('codecart_asset_manager', new \CodeCart\Core\AssetManager($registry));
 $registry->set('codecart_compat', new \CodeCart\Core\CompatibilityLayer($registry));
+$registry->set('codecart_seo_url_index', new \CodeCart\Core\SeoUrlIndex($registry));
 $registry->set('codecart_compatibility_framework', new \CodeCart\Core\CompatibilityFramework($registry));
 $registry->set('codecart_search', new \CodeCart\Core\SearchAdapter());
 $registry->set('codecart_api_v1', new \CodeCart\Core\ApiV1($registry));
@@ -316,16 +320,26 @@ $route->dispatch(new Action($config->get('action_router')), new Action($config->
 // Output
 // Optional aggregate content-404 report. OFF does not instantiate the service or query DB.
 if (!defined('DIR_CATALOG') && !defined('DIR_OPENCART') && PHP_SAPI !== 'cli' && !defined('CODECART_CLI') && $config->get('codecart_lost_url_status') && $response->getStatusCode() === 404 && stripos((string)$response->getOutput(), '<html') !== false) {
-    try { (new \CodeCart\Core\LostUrlMonitor($registry))->record((array)$_SERVER, (array)$registry->get('request')->get); }
+    try {
+        $lostUrlMonitor = new \CodeCart\Core\LostUrlMonitor($registry);
+        $target = $lostUrlMonitor->redirect((array)$_SERVER);
+        if ($target !== null && !headers_sent()) { $response->redirect($target, 301); }
+        $lostUrlMonitor->record((array)$_SERVER, (array)$registry->get('request')->get);
+    }
     catch (\Throwable $e) { if ($log) { $log->write('CodeCart lost URL report: ' . get_class($e)); } }
 }
 $response->output();
+if (class_exists('CodeCart\\Core\\RequestProfiler', false)) { \CodeCart\Core\RequestProfiler::finishRequest(); }
+if (!defined('DIR_OPENCART') && defined('DIR_LOGS')) { \CodeCart\Core\RuntimeDiagnostics::observePeriodically($config); }
 
 // Lightweight traffic heartbeat. Register it for shutdown so normal page output
 // is prepared first. On PHP-FPM, fastcgi_finish_request() flushes the response to
 // the visitor before scheduled work starts. Exact no-traffic execution and heavy
 // queue workers can still use cli.php/cron.php from the hosting scheduler.
-if (isset($db) && PHP_SAPI !== 'cli' && !defined('CODECART_CLI')) {
+// The handlers for core.* tasks are catalog controllers. Running the scheduler
+// from an admin request resolves routes relative to admin/controller and fails.
+// DIR_CATALOG is defined by admin/config.php, not by catalog/config.php.
+if (isset($db) && !defined('DIR_CATALOG') && !defined('DIR_OPENCART') && PHP_SAPI !== 'cli' && !defined('CODECART_CLI')) {
     register_shutdown_function(function() use ($registry, $log) {
         try {
             \CodeCart\Core\Heartbeat::finishRequest();

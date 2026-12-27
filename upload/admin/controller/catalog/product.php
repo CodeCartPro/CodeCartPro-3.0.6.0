@@ -35,7 +35,7 @@ class ControllerCatalogProduct extends Controller {
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
+			$url = $this->productStatsQuery();
 
 			if (isset($this->request->get['filter_name'])) {
 				$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -43,6 +43,10 @@ class ControllerCatalogProduct extends Controller {
 
 			if (isset($this->request->get['filter_model'])) {
 				$url .= '&filter_model=' . urlencode(html_entity_decode($this->request->get['filter_model'], ENT_QUOTES, 'UTF-8'));
+			}
+
+			if (isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) && $this->request->get['filter_sku'] !== '') {
+				$url .= '&filter_sku=' . urlencode($this->request->get['filter_sku']);
 			}
 
 			if (isset($this->request->get['filter_price'])) {
@@ -142,86 +146,7 @@ class ControllerCatalogProduct extends Controller {
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
-
-			if (isset($this->request->get['filter_name'])) {
-				$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
-			}
-
-			if (isset($this->request->get['filter_model'])) {
-				$url .= '&filter_model=' . urlencode(html_entity_decode($this->request->get['filter_model'], ENT_QUOTES, 'UTF-8'));
-			}
-
-			if (isset($this->request->get['filter_price'])) {
-				$url .= '&filter_price=' . $this->request->get['filter_price'];
-			}
-			
-			if (isset($this->request->get['filter_price_min'])) {
-				$url .= '&filter_price_min=' . $this->request->get['filter_price_min'];
-			}
-			
-			if (isset($this->request->get['filter_price_max'])) {
-				$url .= '&filter_price_max=' . $this->request->get['filter_price_max'];
-			}
-
-			if (isset($this->request->get['filter_quantity'])) {
-				$url .= '&filter_quantity=' . $this->request->get['filter_quantity'];
-			}
-			
-			if (isset($this->request->get['filter_quantity_min'])) {
-				$url .= '&filter_quantity_min=' . $this->request->get['filter_quantity_min'];
-			}
-			
-			if (isset($this->request->get['filter_quantity_max'])) {
-				$url .= '&filter_quantity_max=' . $this->request->get['filter_quantity_max'];
-			}
-
-			if (isset($this->request->get['filter_status'])) {
-				$url .= '&filter_status=' . $this->request->get['filter_status'];
-			}
-			
-			if (isset($this->request->get['filter_category'])) {
-				$url .= '&filter_category=' . $this->request->get['filter_category'];
-				if (isset($this->request->get['filter_sub_category'])) {
-					$url .= '&filter_sub_category';
-				}
-			}
-			
-			if (isset($this->request->get['filter_manufacturer_id'])) {
-				$url .= '&filter_manufacturer_id=' . $this->request->get['filter_manufacturer_id'];
-			}
-			
-			if (isset($this->request->get['filter_noindex'])) {
-				$url .= '&filter_noindex=' . $this->request->get['filter_noindex'];
-			}
-
-			if (isset($this->request->get['filter_attribute_id'])) {
-				$url .= '&filter_attribute_id=' . (int)$this->request->get['filter_attribute_id'];
-			}
-
-			if (isset($this->request->get['filter_option_id'])) {
-				$url .= '&filter_option_id=' . (int)$this->request->get['filter_option_id'];
-			}
-
-			if (isset($this->request->get['filter_download_id'])) {
-				$url .= '&filter_download_id=' . (int)$this->request->get['filter_download_id'];
-			}
-
-			if (isset($this->request->get['filter_seo_url']) && $this->request->get['filter_seo_url'] !== '') {
-				$url .= '&filter_seo_url=' . urlencode((string)$this->request->get['filter_seo_url']);
-			}
-
-			if (isset($this->request->get['sort'])) {
-				$url .= '&sort=' . $this->request->get['sort'];
-			}
-
-			if (isset($this->request->get['order'])) {
-				$url .= '&order=' . $this->request->get['order'];
-			}
-
-			if (isset($this->request->get['page'])) {
-				$url .= '&page=' . $this->request->get['page'];
-			}
+			$url = $this->productListContextQuery();
 
 			$this->response->redirect($this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . $url, true));
 		}
@@ -243,7 +168,7 @@ class ControllerCatalogProduct extends Controller {
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
+			$url = $this->productStatsQuery();
 
 			if (isset($this->request->get['filter_name'])) {
 				$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -251,6 +176,10 @@ class ControllerCatalogProduct extends Controller {
 
 			if (isset($this->request->get['filter_model'])) {
 				$url .= '&filter_model=' . urlencode(html_entity_decode($this->request->get['filter_model'], ENT_QUOTES, 'UTF-8'));
+			}
+
+			if (isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) && $this->request->get['filter_sku'] !== '') {
+				$url .= '&filter_sku=' . urlencode($this->request->get['filter_sku']);
 			}
 
 			if (isset($this->request->get['filter_price'])) {
@@ -344,7 +273,7 @@ class ControllerCatalogProduct extends Controller {
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
-			$url = '';
+			$url = $this->productStatsQuery();
 
 			if (isset($this->request->get['filter_name'])) {
 				$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -352,6 +281,10 @@ class ControllerCatalogProduct extends Controller {
 
 			if (isset($this->request->get['filter_model'])) {
 				$url .= '&filter_model=' . urlencode(html_entity_decode($this->request->get['filter_model'], ENT_QUOTES, 'UTF-8'));
+			}
+
+			if (isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) && $this->request->get['filter_sku'] !== '') {
+				$url .= '&filter_sku=' . urlencode($this->request->get['filter_sku']);
 			}
 
 			if (isset($this->request->get['filter_price'])) {
@@ -431,7 +364,97 @@ class ControllerCatalogProduct extends Controller {
 		$this->getList();
 	}
 
+	public function copyAndEdit() {
+		$this->load->language('catalog/product');
+		$this->document->setTitle($this->language->get('heading_title'));
+		$this->load->model('catalog/product');
+
+		if (($this->request->server['REQUEST_METHOD'] ?? '') === 'POST' && $this->validateCopy()) {
+			$product_id = filter_var($this->request->post['copy_product_id'] ?? null, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)));
+			$new_product_id = $product_id ? (int)$this->model_catalog_product->copyProduct($product_id) : 0;
+
+			if ($new_product_id > 0) {
+				$url = $this->url->link('catalog/product/edit', 'user_token=' . $this->session->data['user_token'] . '&product_id=' . $new_product_id . $this->productListContextQuery(), true);
+				$this->response->redirect($url, 303);
+
+				return;
+			}
+
+			$this->error['warning'] = $this->language->get('error_copy_product');
+		}
+
+		$this->getList();
+	}
+
+	private function productStatsFilter(): string {
+		$filter = $this->request->get['filter_stats'] ?? '';
+		return in_array($filter, array('enabled', 'out_of_stock', 'disabled', 'no_image', 'no_category',
+			'no_price', 'zero_quantity', 'small_image'), true) ? $filter : '';
+	}
+
+	private function productStatsQuery(): string {
+		$filter = $this->productStatsFilter();
+		return $filter === '' ? '' : '&filter_stats=' . $filter;
+	}
+
+	private function productListContextQuery(?int $pageLimit = null): string {
+		$query = array();
+		foreach (array(
+			'filter_name', 'filter_model', 'filter_sku', 'filter_price', 'filter_price_min', 'filter_price_max',
+			'filter_quantity', 'filter_quantity_min', 'filter_quantity_max', 'filter_status', 'filter_category',
+			'filter_sub_category', 'filter_manufacturer_id', 'filter_noindex', 'filter_attribute_id', 'filter_option_id',
+			'filter_download_id', 'filter_seo_url', 'sort', 'order', 'page', 'limit'
+		) as $key) {
+			$value = $this->request->get[$key] ?? null;
+			if (is_scalar($value)) {
+				$query[$key] = html_entity_decode((string)$value, ENT_QUOTES, 'UTF-8');
+			}
+		}
+
+		if ($pageLimit !== null) {
+			$query['limit'] = $pageLimit;
+		}
+
+		return $this->productStatsQuery() . ($query ? '&' . http_build_query($query, '', '&') : '');
+	}
+
+	public function photoScan() {
+		$this->load->language('common/column_left');
+		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
+		$this->response->addHeader('Cache-Control: no-store');
+
+		$token = $this->request->get['user_token'] ?? '';
+		$expected_token = $this->session->data['user_token'] ?? '';
+		$action = $this->request->post['action'] ?? '';
+		if (!is_string($token) || $expected_token === '' || !hash_equals($expected_token, $token)
+			|| !$this->user->hasPermission('access', 'catalog/product')
+			|| !$this->user->hasPermission('modify', 'catalog/product')) {
+			$this->response->setStatusCode(403);
+			$json = array('error' => $this->language->get('text_stats_scan_error'));
+		} elseif (($this->request->server['REQUEST_METHOD'] ?? '') !== 'POST' || !in_array($action, array('start', 'batch'), true)) {
+			$this->response->setStatusCode(400);
+			$json = array('error' => $this->language->get('text_stats_scan_error'));
+		} else {
+			try {
+				$this->load->model('catalog/product');
+				$json = $this->model_catalog_product->scanProductPhotos($action === 'start');
+				if ($json['done']) {
+					$stats = $this->model_catalog_product->getSidebarProductStats();
+					$json['result_count'] = $stats['small_image'];
+					$json['result_total'] = $stats['total'];
+				}
+			} catch (\Throwable $e) {
+				$this->log->write('Product photo scan: ' . $e->getMessage());
+				$this->response->setStatusCode(500);
+				$json = array('error' => $this->language->get('text_stats_scan_error'));
+			}
+		}
+
+		$this->response->setOutput(json_encode($json, JSON_UNESCAPED_UNICODE));
+	}
+
 	protected function getList() {
+		$filter_stats = $this->productStatsFilter();
 		if (isset($this->request->get['filter_name'])) {
 			$filter_name = $this->request->get['filter_name'];
 		} else {
@@ -443,6 +466,8 @@ class ControllerCatalogProduct extends Controller {
 		} else {
 			$filter_model = '';
 		}
+
+		$filter_sku = isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) ? trim($this->request->get['filter_sku']) : '';
 
 		if (isset($this->request->get['filter_price'])) {
 			$filter_price = $this->request->get['filter_price'];
@@ -535,6 +560,7 @@ class ControllerCatalogProduct extends Controller {
 					$filter_manufacturer_name = $manufacturer['name'];
 				} else {
 					$filter_manufacturer_name = null;
+					$filter_manufacturer_id = null;
 					unset($this->request->get['filter_manufacturer_id']);
 				}
 			} else {
@@ -611,7 +637,24 @@ class ControllerCatalogProduct extends Controller {
 			$page = 1;
 		}
 
-		$url = '';
+		// Catalog product page size is independent from the global admin page limit.
+		// Keep a bounded per-administrator session preference across edit/save navigation.
+		$allowed_product_limits = array(20, 30, 50, 100);
+		$product_limit = 20;
+		if (isset($this->session->data['catalog_product_limit']) && in_array((int)$this->session->data['catalog_product_limit'], $allowed_product_limits, true)) {
+			$product_limit = (int)$this->session->data['catalog_product_limit'];
+		}
+		if (isset($this->request->get['limit']) && is_scalar($this->request->get['limit'])) {
+			$requested_limit = (string)$this->request->get['limit'];
+			if (in_array($requested_limit, array('20', '30', '50', '100'), true)) {
+				$product_limit = (int)$requested_limit;
+				$this->session->data['catalog_product_limit'] = $product_limit;
+			}
+		}
+		$data['product_limit'] = $product_limit;
+		$data['product_limit_options'] = $allowed_product_limits;
+
+		$url = $this->productStatsQuery();
 
 		if (isset($this->request->get['filter_name'])) {
 			$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -619,6 +662,10 @@ class ControllerCatalogProduct extends Controller {
 
 		if (isset($this->request->get['filter_model'])) {
 			$url .= '&filter_model=' . urlencode(html_entity_decode($this->request->get['filter_model'], ENT_QUOTES, 'UTF-8'));
+		}
+
+		if (isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) && $this->request->get['filter_sku'] !== '') {
+			$url .= '&filter_sku=' . urlencode($this->request->get['filter_sku']);
 		}
 
 		if (isset($this->request->get['filter_price'])) {
@@ -682,6 +729,8 @@ class ControllerCatalogProduct extends Controller {
 			$url .= '&page=' . $this->request->get['page'];
 		}
 
+		$url .= '&limit=' . $product_limit;
+
 		$data['breadcrumbs'] = array();
 
 		$data['breadcrumbs'][] = array(
@@ -694,12 +743,28 @@ class ControllerCatalogProduct extends Controller {
 			'href' => $this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . $url, true)
 		);
 
+		$data['variants_url'] = $this->url->link('catalog/product/variants','user_token='.$this->session->data['user_token'],true);
+		$this->load->language('catalog/product_variants','variant_language');
+		$data['button_variants'] = $this->language->get('variant_language')->get('heading_title');
 		$data['add'] = $this->url->link('catalog/product/add', 'user_token=' . $this->session->data['user_token'] . $url, true);
 		$data['copy'] = $this->url->link('catalog/product/copy', 'user_token=' . $this->session->data['user_token'] . $url, true);
+		$data['copy_and_edit'] = $this->user->hasPermission('modify', 'catalog/product')
+			? $this->url->link('catalog/product/copyAndEdit', 'user_token=' . $this->session->data['user_token'] . $this->productListContextQuery($product_limit), true)
+			: '';
 		$data['relation_queue_selected'] = $this->url->link('catalog/relation/queueSelected', 'user_token=' . $this->session->data['user_token'], true);
 		$data['codecart_relation_status'] = (bool)$this->config->get('codecart_relation_status') && $this->user->hasPermission('modify', 'catalog/relation');
 		$data['button_relation_selected'] = $this->language->get('button_relation_selected');
 		$data['delete'] = $this->url->link('catalog/product/delete', 'user_token=' . $this->session->data['user_token'] . $url, true);
+		$data['bulk_edit'] = $this->url->link('catalog/product/bulkEdit', 'user_token=' . $this->session->data['user_token'] . $this->productStatsQuery(), true);
+		$data['bulk_undo'] = $this->url->link('catalog/product/bulkUndo', 'user_token=' . $this->session->data['user_token'] . $this->productStatsQuery(), true);
+		$data['bulk_undo_available'] = !empty($this->session->data['codecart_bulk_undo']['undo']);
+
+		$this->load->model('catalog/manufacturer');
+		$this->load->model('catalog/category');
+
+		$data['bulk_manufacturers'] = $this->model_catalog_manufacturer->getManufacturers(array('sort' => 'name', 'start' => 0, 'limit' => 1000));
+		$data['bulk_categories'] = $this->model_catalog_category->getCategories(array('sort' => 'name', 'start' => 0, 'limit' => 1000));
+
 		$data['enabled'] = $this->url->link('catalog/product/enable', 'user_token=' . $this->session->data['user_token'] . $url, true);
 		$data['disabled'] = $this->url->link('catalog/product/disable', 'user_token=' . $this->session->data['user_token'] . $url, true);
 		$data['extra_tab_global'] = $this->url->link('catalog/product/extraTabGlobal', 'user_token=' . $this->session->data['user_token'] . $url, true);
@@ -708,8 +773,10 @@ class ControllerCatalogProduct extends Controller {
 		$data['products'] = array();
 
 		$filter_data = array(
+			'filter_stats'    => $filter_stats,
 			'filter_name'	  => $filter_name,
 			'filter_model'	  => $filter_model,
+			'filter_sku'      => $filter_sku,
 			'filter_price'	  => $filter_price,
 			'filter_price_min'=> $filter_price_min,
 			'filter_price_max'=> $filter_price_max,
@@ -727,14 +794,17 @@ class ControllerCatalogProduct extends Controller {
 			'filter_seo_url'       => $filter_seo_url,
 			'sort'            		=> $sort,
 			'order'           		=> $order,
-			'start'           		=> ($page - 1) * $this->config->get('config_limit_admin'),
-			'limit'           		=> $this->config->get('config_limit_admin')
+			'start'           		=> (max(1, $page) - 1) * $product_limit,
+			'limit'           		=> $product_limit
 		);
 
 
 		$this->load->model('tool/image');
 
 		$product_total = $this->model_catalog_product->getTotalProducts($filter_data);
+		// An old page number may be out of range after filtering or deleting products.
+		$page = max(1, min($page, max(1, (int)ceil($product_total / $product_limit))));
+		$filter_data['start'] = ($page - 1) * $product_limit;
 
 		$results = $this->model_catalog_product->getProducts($filter_data);
 		$product_ids = array();
@@ -771,6 +841,8 @@ class ControllerCatalogProduct extends Controller {
 				'price'      => $this->currency->format($result['price'], $this->config->get('config_currency')),
 				'special'    => $special,
 				'quantity'   => $result['quantity'],
+				'status_value' => (int)$result['status'],
+				'noindex_value' => (int)$result['noindex'],
 				'stock_notify_count' => isset($stock_notify_counts[(int)$result['product_id']]) ? $stock_notify_counts[(int)$result['product_id']] : 0,
 				'status'     => $result['status'] ? $this->language->get('text_enabled_short') : $this->language->get('text_disabled_short'),
 				'noindex'    => $result['noindex'] ? $this->language->get('text_enabled_short') : $this->language->get('text_disabled_short'),
@@ -785,6 +857,10 @@ class ControllerCatalogProduct extends Controller {
 
 		if (isset($this->error['warning'])) {
 			$data['error_warning'] = $this->error['warning'];
+		} elseif (isset($this->session->data['error'])) {
+			$data['error_warning'] = $this->session->data['error'];
+
+			unset($this->session->data['error']);
 		} else {
 			$data['error_warning'] = '';
 		}
@@ -803,7 +879,7 @@ class ControllerCatalogProduct extends Controller {
 			$data['selected'] = array();
 		}
 
-		$url = '';
+		$url = $this->productStatsQuery();
 
 		if (isset($this->request->get['filter_name'])) {
 			$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -811,6 +887,10 @@ class ControllerCatalogProduct extends Controller {
 
 		if (isset($this->request->get['filter_model'])) {
 			$url .= '&filter_model=' . urlencode(html_entity_decode($this->request->get['filter_model'], ENT_QUOTES, 'UTF-8'));
+		}
+
+		if (isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) && $this->request->get['filter_sku'] !== '') {
+			$url .= '&filter_sku=' . urlencode($this->request->get['filter_sku']);
 		}
 
 		if (isset($this->request->get['filter_price'])) {
@@ -871,6 +951,8 @@ class ControllerCatalogProduct extends Controller {
 			$url .= '&page=' . $this->request->get['page'];
 		}
 
+		$url .= '&limit=' . $product_limit;
+
 		$data['sort_name'] = $this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . '&sort=pd.name' . $url, true);
 		$data['sort_model'] = $this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . '&sort=p.model' . $url, true);
 		$data['sort_price'] = $this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . '&sort=p.price' . $url, true);
@@ -879,7 +961,7 @@ class ControllerCatalogProduct extends Controller {
 		$data['sort_noindex'] = $this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . '&sort=p.noindex' . $url, true);
 		$data['sort_order'] = $this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . '&sort=p.sort_order' . $url, true);
 
-		$url = '';
+		$url = $this->productStatsQuery();
 
 		if (isset($this->request->get['filter_name'])) {
 			$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
@@ -887,6 +969,10 @@ class ControllerCatalogProduct extends Controller {
 
 		if (isset($this->request->get['filter_model'])) {
 			$url .= '&filter_model=' . urlencode(html_entity_decode($this->request->get['filter_model'], ENT_QUOTES, 'UTF-8'));
+		}
+
+		if (isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) && $this->request->get['filter_sku'] !== '') {
+			$url .= '&filter_sku=' . urlencode($this->request->get['filter_sku']);
 		}
 
 		if (isset($this->request->get['filter_price'])) {
@@ -945,18 +1031,35 @@ class ControllerCatalogProduct extends Controller {
 			$url .= '&order=' . $this->request->get['order'];
 		}
 
+		$url .= '&limit=' . $product_limit;
+
 		$pagination = new Pagination();
 		$pagination->total = $product_total;
 		$pagination->page = $page;
-		$pagination->limit = $this->config->get('config_limit_admin');
+		$pagination->limit = $product_limit;
 		$pagination->url = $this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . $url . '&page={page}', true);
 
 		$data['pagination'] = $pagination->render();
 
-		$data['results'] = sprintf($this->language->get('text_pagination'), ($product_total) ? (($page - 1) * $this->config->get('config_limit_admin')) + 1 : 0, ((($page - 1) * $this->config->get('config_limit_admin')) > ($product_total - $this->config->get('config_limit_admin'))) ? $product_total : ((($page - 1) * $this->config->get('config_limit_admin')) + $this->config->get('config_limit_admin')), $product_total, ceil($product_total / $this->config->get('config_limit_admin')));
+		$data['results'] = sprintf($this->language->get('text_pagination'), ($product_total) ? (($page - 1) * $product_limit) + 1 : 0, min($page * $product_limit, $product_total), $product_total, (int)ceil($product_total / $product_limit));
 
+		$data['text_products_per_page'] = $this->language->get('text_products_per_page');
+		$data['filter_stats'] = $filter_stats;
+		if ($filter_stats !== '') {
+			$this->language->backup();
+			$this->load->language('common/column_left');
+			$data['filter_stats_label'] = $this->language->get('text_stats_' . $filter_stats);
+			$data['text_all_products'] = $this->language->get('text_all_products');
+			$data['all_products_href'] = $this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'], true);
+			$this->language->restore();
+		}
 		$data['filter_name'] = $filter_name;
 		$data['filter_model'] = $filter_model;
+		$data['filter_sku'] = $filter_sku;
+		$data['quick_price_edit_enabled'] = (!$this->config->has('config_codecart_quick_price_edit') || (bool)$this->config->get('config_codecart_quick_price_edit')) && $this->user->hasPermission('modify', 'catalog/product');
+		foreach (array('button_quick_price_edit', 'button_quick_price_save', 'button_quick_price_cancel', 'text_quick_price_saved', 'error_quick_price_load', 'error_quick_price_save', 'error_quick_price_value', 'text_quick_on', 'text_quick_off', 'text_quick_status_tooltip', 'text_quick_index_tooltip', 'text_quick_quantity_edit', 'error_quick_quantity_value', 'error_quick_field_conflict') as $quick_price_language_key) {
+			$data[$quick_price_language_key] = $this->language->get($quick_price_language_key);
+		}
 		$data['filter_price'] = $filter_price;
 		$data['filter_price_min'] = $filter_price_min;
 		$data['filter_price_max'] = $filter_price_max;
@@ -977,7 +1080,7 @@ class ControllerCatalogProduct extends Controller {
 		$data['filter_download_id'] = $filter_download_id;
 		$data['filter_download_name'] = $filter_download_name;
 		$data['filter_seo_url'] = $filter_seo_url;
-		$data['active_filter_count'] = count(array_filter(array($filter_name, $filter_model, $filter_price_min, $filter_price_max, $filter_quantity_min, $filter_quantity_max, ($filter_status === '' ? '' : '1'), ($filter_category === null ? '' : '1'), $filter_manufacturer_id ? '1' : '', ($filter_noindex === '' ? '' : '1'), $filter_attribute_id, $filter_option_id, $filter_download_id, $filter_seo_url), function($value) { return $value !== '' && $value !== null && $value !== 0; }));
+		$data['active_filter_count'] = count(array_filter(array($filter_stats, $filter_name, $filter_model, $filter_sku, $filter_price_min, $filter_price_max, $filter_quantity_min, $filter_quantity_max, ($filter_status === '' ? '' : '1'), ($filter_category === null ? '' : '1'), ($filter_manufacturer_id === null ? '' : '1'), ($filter_noindex === '' ? '' : '1'), $filter_attribute_id, $filter_option_id, $filter_download_id, $filter_seo_url), function($value) { return $value !== '' && $value !== null && $value !== 0; }));
 
 		$data['sort'] = $sort;
 		$data['order'] = $order;
@@ -985,6 +1088,11 @@ class ControllerCatalogProduct extends Controller {
 		$data['header'] = $this->load->controller('common/header');
 		$data['column_left'] = $this->load->controller('common/column_left');
 		$data['footer'] = $this->load->controller('common/footer');
+
+		$this->load->language('catalog/quality');
+		$data['quality_endpoint'] = str_replace('&amp;', '&', $this->url->link('catalog/product/quality', 'user_token=' . $this->session->data['user_token'], true));
+		$data['quality_toggle'] = $this->language->get('quality_toggle');
+		$data['quality_count_label'] = $this->language->get('quality_count');
 
 		$this->response->setOutput($this->load->view('catalog/product_list', $data));
 	}
@@ -1063,75 +1171,7 @@ class ControllerCatalogProduct extends Controller {
 			$data['error_keyword'] = '';
 		}
 
-		$url = '';
-
-		if (isset($this->request->get['filter_name'])) {
-			$url .= '&filter_name=' . urlencode(html_entity_decode($this->request->get['filter_name'], ENT_QUOTES, 'UTF-8'));
-		}
-
-		if (isset($this->request->get['filter_model'])) {
-			$url .= '&filter_model=' . urlencode(html_entity_decode($this->request->get['filter_model'], ENT_QUOTES, 'UTF-8'));
-		}
-
-		if (isset($this->request->get['filter_price'])) {
-			$url .= '&filter_price=' . $this->request->get['filter_price'];
-		}
-		
-		if (isset($this->request->get['filter_price_min'])) {
-			$url .= '&filter_price_min=' . $this->request->get['filter_price_min'];
-		}
-		
-		if (isset($this->request->get['filter_price_max'])) {
-			$url .= '&filter_price_max=' . $this->request->get['filter_price_max'];
-		}
-
-		if (isset($this->request->get['filter_quantity'])) {
-			$url .= '&filter_quantity=' . $this->request->get['filter_quantity'];
-		}
-		
-		if (isset($this->request->get['filter_quantity_min'])) {
-			$url .= '&filter_quantity_min=' . $this->request->get['filter_quantity_min'];
-		}
-		
-		if (isset($this->request->get['filter_quantity_max'])) {
-			$url .= '&filter_quantity_max=' . $this->request->get['filter_quantity_max'];
-		}
-
-		if (isset($this->request->get['filter_status'])) {
-			$url .= '&filter_status=' . $this->request->get['filter_status'];
-		}
-		
-		if (isset($this->request->get['filter_category'])) {
-			$url .= '&filter_category=' . $this->request->get['filter_category'];
-			if (isset($this->request->get['filter_sub_category'])) {
-				$url .= '&filter_sub_category';
-			}
-		}
-		
-		if (isset($this->request->get['filter_manufacturer_id'])) {
-			$url .= '&filter_manufacturer_id=' . $this->request->get['filter_manufacturer_id'];
-		}
-		
-		if (isset($this->request->get['filter_noindex'])) {
-			$url .= '&filter_noindex=' . $this->request->get['filter_noindex'];
-		}
-
-		if (isset($this->request->get['filter_attribute_id'])) { $url .= '&filter_attribute_id=' . (int)$this->request->get['filter_attribute_id']; }
-		if (isset($this->request->get['filter_option_id'])) { $url .= '&filter_option_id=' . (int)$this->request->get['filter_option_id']; }
-		if (isset($this->request->get['filter_download_id'])) { $url .= '&filter_download_id=' . (int)$this->request->get['filter_download_id']; }
-		if (isset($this->request->get['filter_seo_url']) && $this->request->get['filter_seo_url'] !== '') { $url .= '&filter_seo_url=' . urlencode((string)$this->request->get['filter_seo_url']); }
-
-		if (isset($this->request->get['sort'])) {
-			$url .= '&sort=' . $this->request->get['sort'];
-		}
-
-		if (isset($this->request->get['order'])) {
-			$url .= '&order=' . $this->request->get['order'];
-		}
-
-		if (isset($this->request->get['page'])) {
-			$url .= '&page=' . $this->request->get['page'];
-		}
+		$url = $this->productListContextQuery();
 
 		$data['breadcrumbs'] = array();
 
@@ -1216,6 +1256,17 @@ class ControllerCatalogProduct extends Controller {
 		if (isset($data['product_description'][$language_id]['name'])) {
 			$data['heading_title'] = $data['product_description'][$language_id]['name'];
 		}
+
+		require_once(DIR_SYSTEM . 'library/codecart/src/ProductCondition.php');
+		$condition = isset($this->request->post['condition'])
+			? $this->request->post['condition']
+			: (isset($product_info['condition']) ? $product_info['condition'] : 'new');
+		$data['condition'] = \CodeCart\Core\ProductCondition::normalize($condition);
+		$data['entry_condition'] = $this->language->get('entry_condition');
+		$data['help_condition'] = $this->language->get('help_condition');
+		$data['text_condition_new'] = $this->language->get('text_condition_new');
+		$data['text_condition_refurbished'] = $this->language->get('text_condition_refurbished');
+		$data['text_condition_used'] = $this->language->get('text_condition_used');
 
 		if (isset($this->request->post['model'])) {
 			$data['model'] = $this->request->post['model'];
@@ -1535,8 +1586,10 @@ class ControllerCatalogProduct extends Controller {
 
 		$data['product_categories'] = array();
 
+		$category_info_rows = $this->model_catalog_category->getCategoriesByIds((array)$categories);
+
 		foreach ($categories as $category_id) {
-			$category_info = $this->model_catalog_category->getCategory($category_id);
+			$category_info = isset($category_info_rows[(int)$category_id]) ? $category_info_rows[(int)$category_id] : array();
 
 			if ($category_info) {
 				$data['product_categories'][] = array(
@@ -1559,8 +1612,10 @@ class ControllerCatalogProduct extends Controller {
 
 		$data['product_filters'] = array();
 
+		$filter_info_rows = $this->model_catalog_filter->getFiltersByIds((array)$filters);
+
 		foreach ($filters as $filter_id) {
-			$filter_info = $this->model_catalog_filter->getFilter($filter_id);
+			$filter_info = isset($filter_info_rows[(int)$filter_id]) ? $filter_info_rows[(int)$filter_id] : array();
 
 			if ($filter_info) {
 				$data['product_filters'][] = array(
@@ -1583,8 +1638,10 @@ class ControllerCatalogProduct extends Controller {
 
 		$data['product_attributes'] = array();
 
+		$attribute_info_rows = $this->model_catalog_attribute->getAttributesByIds(array_column($product_attributes, 'attribute_id'));
+
 		foreach ($product_attributes as $product_attribute) {
-			$attribute_info = $this->model_catalog_attribute->getAttribute($product_attribute['attribute_id']);
+			$attribute_info = isset($attribute_info_rows[(int)$product_attribute['attribute_id']]) ? $attribute_info_rows[(int)$product_attribute['attribute_id']] : array();
 
 			if ($attribute_info) {
 				$data['product_attributes'][] = array(
@@ -1606,6 +1663,9 @@ class ControllerCatalogProduct extends Controller {
 			$product_options = array();
 		}
 
+		$this->load->language('catalog/option_localization');
+		$data['entry_localized_option_value'] = $this->language->get('entry_localized_option_value');
+		$data['help_localized_option_value'] = $this->language->get('help_localized_option_value');
 		$data['product_options'] = array();
 
 		foreach ($product_options as $product_option) {
@@ -1635,6 +1695,7 @@ class ControllerCatalogProduct extends Controller {
 				'name'                 => $product_option['name'],
 				'type'                 => $product_option['type'],
 				'value'                => isset($product_option['value']) ? $product_option['value'] : '',
+				'localized_value'      => isset($product_option['localized_value']) && is_array($product_option['localized_value']) ? $product_option['localized_value'] : array(),
 				'required'             => $product_option['required']
 			);
 		}
@@ -1782,8 +1843,10 @@ class ControllerCatalogProduct extends Controller {
         }
 		$data['product_downloads'] = array();
 
+		$download_info_rows = $this->model_catalog_download->getDownloadsByIds((array)$product_downloads);
+
 		foreach ($product_downloads as $download_id) {
-			$download_info = $this->model_catalog_download->getDownload($download_id);
+			$download_info = isset($download_info_rows[(int)$download_id]) ? $download_info_rows[(int)$download_id] : array();
 
 			if ($download_info) {
 				$data['product_downloads'][] = array(
@@ -1803,8 +1866,10 @@ class ControllerCatalogProduct extends Controller {
 
 		$data['product_relateds'] = array();
 
+		$related_info_rows = $this->model_catalog_product->getProductsByIds((array)$products);
+
 		foreach ($products as $product_id) {
-			$related_info = $this->model_catalog_product->getProduct($product_id);
+			$related_info = isset($related_info_rows[(int)$product_id]) ? $related_info_rows[(int)$product_id] : array();
 
 			if ($related_info) {
 				$data['product_relateds'][] = array(
@@ -1825,8 +1890,10 @@ class ControllerCatalogProduct extends Controller {
 		$data['product_related_article'] = array();
 		$this->load->model('blog/article');
 		
+		$article_info_rows = $this->model_blog_article->getArticlesByIds((array)$articles);
+
 		foreach ($articles as $article_id) {
-			$article_info = $this->model_blog_article->getArticle($article_id);
+			$article_info = isset($article_info_rows[(int)$article_id]) ? $article_info_rows[(int)$article_id] : array();
 			
 			if ($article_info) {
 				$data['product_related_article'][] = array(
@@ -1983,7 +2050,7 @@ class ControllerCatalogProduct extends Controller {
 			$this->session->data['success'] = sprintf($this->language->get($success_key), count($selected));
 		}
 
-		$this->response->redirect($this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'], true));
+		$this->response->redirect($this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . $this->productStatsQuery(), true));
 	}
 
 	protected function validateModify() {
@@ -2002,7 +2069,7 @@ class ControllerCatalogProduct extends Controller {
                 $this->model_catalog_product->editProductStatus($product_id, 1);
             }
             $this->session->data['success'] = $this->language->get('text_success');
-            $url = '';
+            $url = $this->productStatsQuery();
             if (isset($this->request->get['page'])) {
                 $url .= '&page=' . $this->request->get['page'];
             }
@@ -2025,7 +2092,7 @@ class ControllerCatalogProduct extends Controller {
                 $this->model_catalog_product->editProductStatus($product_id, 0);
             }
             $this->session->data['success'] = $this->language->get('text_success');
-            $url = '';
+            $url = $this->productStatsQuery();
             if (isset($this->request->get['page'])) {
                 $url .= '&page=' . $this->request->get['page'];
             }
@@ -2072,6 +2139,227 @@ class ControllerCatalogProduct extends Controller {
 		return !$this->error;
 	}
 
+	/**
+	 * Lightweight SKU autocomplete: a unique list rather than duplicate product rows.
+	 * Avoid calling the general product autocomplete for SKU-only suggestions.
+	 */
+	public function skuAutocomplete() {
+		$json = array();
+		$token = isset($this->request->get['user_token']) && is_string($this->request->get['user_token']) ? $this->request->get['user_token'] : '';
+		$expected = isset($this->session->data['user_token']) ? (string)$this->session->data['user_token'] : '';
+		if ($token === '' || $expected === '' || !hash_equals($expected, $token)
+			|| !$this->user->hasPermission('access', 'catalog/product')) {
+			$this->response->setStatusCode(403);
+		} else {
+			$term = isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) ? trim($this->request->get['filter_sku']) : '';
+			if (utf8_strlen($term) >= 2) {
+				$this->load->model('catalog/product');
+				foreach ($this->model_catalog_product->searchDistinctSkus($term, 15) as $row) {
+					$json[] = array('product_id' => (int)$row['product_id'], 'sku' => (string)$row['sku']);
+				}
+			}
+		}
+		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
+		$this->response->addHeader('Cache-Control: no-store');
+		$this->response->setOutput(json_encode($json, JSON_UNESCAPED_UNICODE));
+	}
+
+	/**
+	 * Built-in product price editor. OFF blocks AJAX; Save is gated by modify
+	 * permission and a valid admin token and never bypasses normal product forms.
+	 */
+	// Backward-compatible alias for the original price-only inline editor.
+	public function quickPrice() {
+		$this->request->post['field'] = 'price';
+		return $this->quickProductField();
+	}
+
+	/**
+	 * Product list inline editor. Only whitelisted columns can be changed.
+	 * It does not edit product descriptions, options, special prices or SEO URLs.
+	 */
+	public function quickProductField() {
+		$this->load->language('catalog/product');
+		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
+		$this->response->addHeader('Cache-Control: no-store');
+		$this->response->addHeader('X-Content-Type-Options: nosniff');
+		$json = array('success' => false);
+		$token = isset($this->request->get['user_token']) && is_string($this->request->get['user_token']) ? $this->request->get['user_token'] : '';
+		$expected_token = isset($this->session->data['user_token']) ? (string)$this->session->data['user_token'] : '';
+		$action = isset($this->request->post['action']) && is_string($this->request->post['action']) ? $this->request->post['action'] : '';
+		$field = isset($this->request->post['field']) && is_string($this->request->post['field']) ? $this->request->post['field'] : '';
+		$id = isset($this->request->post['product_id']) ? (int)$this->request->post['product_id'] : 0;
+		$allowed = array('price' => true, 'quantity' => true, 'status' => true, 'noindex' => true);
+		if (($this->request->server['REQUEST_METHOD'] ?? '') !== 'POST' || !in_array($action, array('get', 'save'), true)
+			|| $id < 1 || !isset($allowed[$field])) {
+			$this->response->setStatusCode(400);
+			$json['error'] = $this->language->get('error_quick_price_request');
+		} elseif ($token === '' || $expected_token === '' || !hash_equals($expected_token, $token)
+			|| !$this->user->hasPermission('access', 'catalog/product')
+			|| ($action === 'save' && !$this->user->hasPermission('modify', 'catalog/product'))) {
+			$this->response->setStatusCode(403);
+			$json['error'] = $this->language->get('error_permission');
+		} elseif ($this->config->has('config_codecart_quick_price_edit')
+			&& !(bool)$this->config->get('config_codecart_quick_price_edit')) {
+			$this->response->setStatusCode(403);
+			$json['error'] = $this->language->get('error_quick_price_disabled');
+		} else {
+			$this->load->model('catalog/product');
+			$row = $this->model_catalog_product->getQuickProductFields($id);
+			if (!$row) {
+				$this->response->setStatusCode(404);
+				$json['error'] = $this->language->get('error_quick_price_not_found');
+			} else {
+				if ($action === 'save') {
+					$raw = isset($this->request->post['value']) && is_string($this->request->post['value'])
+						? trim($this->request->post['value']) : '';
+					if ($field === 'price') {
+						$raw = str_replace(array(chr(194) . chr(160), ' '), '', $raw);
+						$raw = str_replace(',', '.', $raw);
+						$valid = (bool)preg_match('/^(?:0|[1-9][0-9]{0,10})(?:\.[0-9]{1,4})?$/', $raw);
+						$value = $valid ? number_format((float)$raw, 4, '.', '') : '';
+					} elseif ($field === 'quantity') {
+						$valid = (bool)preg_match('/^(?:0|[1-9][0-9]{0,9})$/', $raw);
+						$value = $valid && (float)$raw <= 2147483647 ? (int)$raw : 0;
+						$valid = $valid && (float)$raw <= 2147483647;
+					} else {
+						$valid = in_array($raw, array('0', '1'), true);
+						$value = (int)$raw;
+					}
+					if (!$valid) {
+						$this->response->setStatusCode(422);
+						$json['error'] = $this->language->get($field === 'price' ? 'error_quick_price_value' : 'error_quick_field_value');
+					} else {
+						$expected = $this->request->post['expected'] ?? null;
+						if (is_array($expected)) { $expected = null; }
+						if ($expected !== null && (string)$expected !== (string)$row[$field] && !($field === 'price' && is_numeric($expected) && (float)$expected === (float)$row[$field])) {
+							$this->response->setStatusCode(409);
+							$json['error'] = $this->language->get('error_quick_field_conflict');
+						} elseif ((string)$value !== (string)$row[$field] && !($field === 'price' && (float)$value === (float)$row[$field])) {
+							if (!$this->model_catalog_product->saveQuickProductField($id, $field, $value, $row[$field])) {
+								$this->response->setStatusCode(409);
+								$json['error'] = $this->language->get('error_quick_field_conflict');
+							} else {
+								$row[$field] = $value;
+							}
+						}
+					}
+				}
+				if (!isset($json['error'])) {
+					$json['success'] = true;
+					$json['product_id'] = $id;
+					$json['field'] = $field;
+					$json['value'] = (string)$row[$field];
+					$json['can_modify'] = $this->user->hasPermission('modify', 'catalog/product');
+					if ($field === 'price') {
+						$json['price_value'] = rtrim(rtrim(number_format((float)$row['price'], 4, '.', ''), '0'), '.');
+						$json['price_formatted'] = $this->currency->format((float)$row['price'], $this->config->get('config_currency'));
+						$json['special_formatted'] = '';
+						$specials = $this->model_catalog_product->getProductSpecialsByProductIds(array($id));
+						foreach ($specials[$id] ?? array() as $special) {
+							if (($special['date_start'] === '0000-00-00' || strtotime($special['date_start']) < time())
+								&& ($special['date_end'] === '0000-00-00' || strtotime($special['date_end']) > time())) {
+								$json['special_formatted'] = $this->currency->format((float)$special['price'], $this->config->get('config_currency'));
+								break;
+							}
+						}
+					}
+				}
+			}
+		}
+		$this->response->setOutput(json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+	}
+
+	public function bulkEdit() {
+		$this->load->language('catalog/product');
+		$this->load->model('catalog/product');
+
+		$selected = isset($this->request->post['selected']) && is_array($this->request->post['selected'])
+			? array_values(array_unique(array_filter(array_map('intval', $this->request->post['selected'])))) : array();
+		$post = $this->request->post;
+		$change = array();
+
+		$price_mode = isset($post['bulk_price_mode']) ? (string)$post['bulk_price_mode'] : '';
+		if (in_array($price_mode, array('set', 'percent', 'amount'), true)) {
+			$value = isset($post['bulk_price']) ? str_replace(',', '.', trim((string)$post['bulk_price'])) : '';
+			if (is_numeric($value) && abs((float)$value) <= 100000000 && ($price_mode !== 'set' || (float)$value >= 0) && ($price_mode !== 'percent' || (float)$value > -100)) {
+				$change['price_mode'] = $price_mode;
+				$change['price'] = (float)$value;
+			} else {
+				$this->error['warning'] = $this->language->get('error_bulk_value');
+			}
+		}
+
+		$quantity_mode = isset($post['bulk_quantity_mode']) ? (string)$post['bulk_quantity_mode'] : '';
+		if (in_array($quantity_mode, array('set', 'add'), true)) {
+			$value = isset($post['bulk_quantity']) ? trim((string)$post['bulk_quantity']) : '';
+			if (preg_match('/^-?[0-9]{1,9}$/', $value) && ($quantity_mode !== 'set' || (int)$value >= 0)) {
+				$change['quantity_mode'] = $quantity_mode;
+				$change['quantity'] = (int)$value;
+			} else {
+				$this->error['warning'] = $this->language->get('error_bulk_value');
+			}
+		}
+
+		if (isset($post['bulk_manufacturer_id']) && $post['bulk_manufacturer_id'] !== '' && ctype_digit((string)$post['bulk_manufacturer_id'])) {
+			$change['manufacturer_id'] = (int)$post['bulk_manufacturer_id'];
+		}
+
+		if (isset($post['bulk_category_id']) && ctype_digit((string)$post['bulk_category_id']) && (int)$post['bulk_category_id'] > 0) {
+			$change['category_id'] = (int)$post['bulk_category_id'];
+			$change['category_mode'] = isset($post['bulk_category_mode']) && $post['bulk_category_mode'] === 'move' ? 'move' : 'add';
+		}
+
+		if (!$this->validateModify()) {
+			$this->session->data['error'] = $this->error['warning'];
+		} elseif (!$selected || count($selected) > 1000) {
+			$this->session->data['error'] = $this->language->get('error_bulk_selection');
+		} elseif (!empty($this->error['warning'])) {
+			$this->session->data['error'] = $this->error['warning'];
+		} elseif (!$change) {
+			$this->session->data['error'] = $this->language->get('error_bulk_nothing');
+		} else {
+			$undo = $this->model_catalog_product->bulkEditProducts($selected, $change);
+
+			$this->session->data['codecart_bulk_undo'] = array('time' => time(), 'undo' => $undo);
+			(new \CodeCart\Core\SecurityAudit($this->registry))->add('admin.bulk.product', 'success', 'info', 'admin', (int)$this->user->getId(), (string)$this->user->getUserName(), array(
+				'selected' => count($selected),
+				'changed'  => count($undo),
+				'change'   => $change
+			));
+
+			$this->session->data['success'] = sprintf($this->language->get('text_bulk_success'), count($undo), count($selected));
+			$this->session->data['codecart_bulk_undo_available'] = (bool)$undo;
+		}
+
+		$this->response->redirect($this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . $this->productStatsQuery(), true));
+	}
+
+	public function bulkUndo() {
+		$this->load->language('catalog/product');
+		$this->load->model('catalog/product');
+
+		$state = isset($this->session->data['codecart_bulk_undo']) ? $this->session->data['codecart_bulk_undo'] : array();
+
+		if (!$this->validateModify()) {
+			$this->session->data['error'] = $this->error['warning'];
+		} elseif (empty($state['undo']) || time() - (int)$state['time'] > 86400) {
+			$this->session->data['error'] = $this->language->get('error_bulk_undo_none');
+		} else {
+			$restored = $this->model_catalog_product->bulkRestoreProducts($state['undo']);
+
+			(new \CodeCart\Core\SecurityAudit($this->registry))->add('admin.bulk.product.undo', 'success', 'info', 'admin', (int)$this->user->getId(), (string)$this->user->getUserName(), array(
+				'products' => count($state['undo']),
+				'restored' => $restored
+			));
+
+			unset($this->session->data['codecart_bulk_undo'], $this->session->data['codecart_bulk_undo_available']);
+			$this->session->data['success'] = sprintf($this->language->get('text_bulk_undo_success'), $restored);
+		}
+
+		$this->response->redirect($this->url->link('catalog/product', 'user_token=' . $this->session->data['user_token'] . $this->productStatsQuery(), true));
+	}
+
 	public function seoAutocomplete() {
 		$json = array();
 		if (!$this->user->hasPermission('access', 'catalog/product')) {
@@ -2093,7 +2381,7 @@ class ControllerCatalogProduct extends Controller {
 	public function autocomplete() {
 		$json = array();
 
-		if (isset($this->request->get['filter_name']) || isset($this->request->get['filter_model'])) {
+		if (isset($this->request->get['filter_name']) || isset($this->request->get['filter_model']) || isset($this->request->get['filter_sku'])) {
 			$this->load->model('catalog/product');
 			$this->load->model('catalog/option');
 
@@ -2115,56 +2403,55 @@ class ControllerCatalogProduct extends Controller {
 				$limit = $this->config->get('config_limit_autocomplete');
 			}
 
+			$filter_sku = isset($this->request->get['filter_sku']) && is_string($this->request->get['filter_sku']) ? trim($this->request->get['filter_sku']) : '';
+
 			$filter_data = array(
 				'filter_name'  => $filter_name,
 				'filter_model' => $filter_model,
+				'filter_sku'   => $filter_sku,
 				'start'        => 0,
 				'limit'        => $limit
 			);
 
 			$results = $this->model_catalog_product->getProducts($filter_data);
+			$options_by_product = $this->model_catalog_product->getProductOptionsByProductIds(array_column($results, 'product_id'));
 
 			foreach ($results as $result) {
 				$option_data = array();
 
-				$product_options = $this->model_catalog_product->getProductOptions($result['product_id']);
+				$product_options = isset($options_by_product[(int)$result['product_id']]) ? $options_by_product[(int)$result['product_id']] : array();
 
 				foreach ($product_options as $product_option) {
-					$option_info = $this->model_catalog_option->getOption($product_option['option_id']);
+					$product_option_value_data = array();
 
-					if ($option_info) {
-						$product_option_value_data = array();
-
-						foreach ($product_option['product_option_value'] as $product_option_value) {
-							$option_value_info = $this->model_catalog_option->getOptionValue($product_option_value['option_value_id']);
-
-							if ($option_value_info) {
-								$product_option_value_data[] = array(
-									'product_option_value_id' => $product_option_value['product_option_value_id'],
-									'option_value_id'         => $product_option_value['option_value_id'],
-									'name'                    => $option_value_info['name'],
-									'price'                   => (float)$product_option_value['price'] ? $this->currency->format($product_option_value['price'], $this->config->get('config_currency')) : false,
-									'price_prefix'            => $product_option_value['price_prefix']
-								);
-							}
+					foreach ($product_option['product_option_value'] as $product_option_value) {
+						if ($product_option_value['name'] !== null) {
+							$product_option_value_data[] = array(
+								'product_option_value_id' => $product_option_value['product_option_value_id'],
+								'option_value_id'         => $product_option_value['option_value_id'],
+								'name'                    => $product_option_value['name'],
+								'price'                   => (float)$product_option_value['price'] ? $this->currency->format($product_option_value['price'], $this->config->get('config_currency')) : false,
+								'price_prefix'            => $product_option_value['price_prefix']
+							);
 						}
-
-						$option_data[] = array(
-							'product_option_id'    => $product_option['product_option_id'],
-							'product_option_value' => $product_option_value_data,
-							'option_id'            => $product_option['option_id'],
-							'name'                 => $option_info['name'],
-							'type'                 => $option_info['type'],
-							'value'                => $product_option['value'],
-							'required'             => $product_option['required']
-						);
 					}
+
+					$option_data[] = array(
+						'product_option_id'    => $product_option['product_option_id'],
+						'product_option_value' => $product_option_value_data,
+						'option_id'            => $product_option['option_id'],
+						'name'                 => $product_option['name'],
+						'type'                 => $product_option['type'],
+						'value'                => $product_option['value'],
+						'required'             => $product_option['required']
+					);
 				}
 
 				$json[] = array(
 					'product_id' => $result['product_id'],
 					'name'       => strip_tags(html_entity_decode($result['name'], ENT_QUOTES, 'UTF-8')),
 					'model'      => $result['model'],
+					'sku'        => $result['sku'],
 					'option'     => $option_data,
 					'price'      => $result['price']
 				);
@@ -2185,8 +2472,82 @@ class ControllerCatalogProduct extends Controller {
                 (new \CodeCart\Core\Queue($this->registry))->enqueue($code, 'cron/relation/batch', array('ids' => array($product_id)), 85, null, 3);
             }
         } catch (\Throwable $e) {
-            if ($this->log) { $this->log->write('Auto Relation queue error for product #' . $product_id . ': ' . $e->getMessage()); }
+            $this->log->write('Auto Relation queue error for product #' . $product_id . ': ' . $e->getMessage());
         }
     }
+
+	/** Read-only, bounded completeness details for currently visible catalog rows. */
+
+    public function variants() {
+        $token=$this->session->data['user_token'] ?? '';
+        $given=$this->request->get['user_token'] ?? '';
+        if (!is_string($token) || $token==='' || !is_string($given) || !hash_equals($token,$given) || !$this->user->hasPermission('access','catalog/product')) { $this->response->setStatusCode(403); return; }
+        $this->load->language('catalog/product_variants');
+        $data=[];
+        foreach (['heading_title','text_help','text_enabled','text_disabled','text_group','text_groups','text_products','text_axes','text_id','text_members','text_empty','text_success','error_permission','error_invalid','button_save','button_delete','button_cancel','button_new','button_edit','text_confirm','text_suggest','text_suggest_help','text_seed','text_prefix','text_preview','button_suggest'] as $key) { $data[$key]=$this->language->get($key); }
+        $this->document->setTitle($data['heading_title']);
+        $service=new \CodeCart\Core\ProductVariants($this->registry);
+        $data['can_modify']=$this->user->hasPermission('modify','catalog/product');
+        $data['enabled']=(bool)$this->config->get('codecart_variants_status');
+        $data['error']=''; $data['success']='';
+        $id=max(0,(int)($this->request->get['family_id'] ?? 0));
+        $selected=''; $preview=[]; $draftName=''; $draftAxes=''; $seed=0; $prefix='';
+        if (($this->request->server['REQUEST_METHOD'] ?? '')==='POST') {
+            $action=$this->request->post['variant_action'] ?? '';
+            if ($action==='prefill') {
+                $input=$this->request->post['selected'] ?? [];
+                if (is_array($input)) { $selected=implode(',',array_slice(array_unique(array_filter(array_map('intval',array_filter($input,'is_scalar')))),0,50)); }
+            } elseif (!$data['can_modify']) { $data['error']=$data['error_permission']; }
+            else {
+                try {
+                    if ($action==='settings') {
+                        $enabled=($this->request->post['enabled'] ?? '')==='1';
+                        if ($enabled) { $service->install(); }
+                        $this->load->model('setting/setting');
+                        $this->model_setting_setting->editSetting('codecart_variants',['codecart_variants_status'=>(int)$enabled],0);
+                        $data['enabled']=$enabled;
+                    } elseif ($data['enabled'] && $action==='suggest' && !$id) {
+                        $draftName=$this->request->post['name'] ?? '';
+                        $draftAxes=$this->request->post['axes'] ?? '';
+                        $prefix=$this->request->post['prefix'] ?? '';
+                        $seed=(int)($this->request->post['seed'] ?? 0);
+                        if (!is_string($draftName)||!is_string($draftAxes)||!is_string($prefix)) { $draftName=$draftAxes=$prefix=''; throw new \InvalidArgumentException('Invalid preview'); }
+                        $preview=$service->suggest($seed,$prefix,$draftAxes,(int)$this->config->get('config_language_id'));
+                        $selected=implode(',',array_column($preview,'product_id'));
+                    } elseif ($data['enabled'] && $action==='save') {
+                        $name=$this->request->post['name'] ?? '';
+                        $products=$this->request->post['products'] ?? '';
+                        $axes=$this->request->post['axes'] ?? '';
+                        if (!is_string($name)||!is_string($products)||!is_string($axes)) { throw new \InvalidArgumentException('Invalid form'); }
+                        $id=$service->save($id,$name,$products,$axes,(int)$this->config->get('config_language_id'));
+                    } elseif ($data['enabled'] && $action==='delete') { $service->delete($id); $id=0; }
+                    else { throw new \InvalidArgumentException('Invalid action'); }
+                    $data['success']=$action==='suggest'?$data['text_preview']:$data['text_success'];
+                } catch (\Throwable $e) { $data['error']=$data['error_invalid']; $this->log->write('Product variants: '.get_class($e)); }
+            }
+        }
+        $args='user_token='.$token;
+        $data['base_url']=$this->url->link('catalog/product/variants',$args,true);
+        $data['action']=$this->url->link('catalog/product/variants',$args.'&family_id='.$id,true);
+        $data['cancel']=$this->url->link('catalog/product',$args,true);
+        $data['family_id']=$id;
+        $data['group']=[]; $data['groups']=[];
+        if ($data['enabled']) {
+            try {
+                $data['group']=$service->getFamily($id);
+                $data['groups']=$service->listFamilies();
+                foreach ($data['groups'] as &$row) { $row['edit']=$this->url->link('catalog/product/variants',$args.'&family_id='.(int)$row['family_id'],true); } unset($row);
+            } catch (\Throwable $e) { $data['error']=$data['error_invalid']; }
+        }
+        $data['products']=$data['group'] ? implode(',',$data['group']['products']) : $selected;
+        $data['draft_name']=$draftName; $data['draft_axes']=$draftAxes; $data['seed']=$seed; $data['prefix']=$prefix; $data['preview']=$preview;
+        foreach (['header'=>'common/header','column_left'=>'common/column_left','footer'=>'common/footer'] as $key=>$route) { $data[$key]=$this->load->controller($route); }
+        $this->response->setOutput($this->load->view('catalog/product_variants',$data));
+    }
+
+	public function quality() {
+		require_once(DIR_SYSTEM . 'library/codecart/src/CatalogQuality.php');
+		\CodeCart\Core\CatalogQuality::respond($this->registry, 'product');
+	}
 
 }

@@ -1,11 +1,31 @@
-<footer id="footer">
-  <span class="ccp-footer-brand">{{ text_footer }}</span>
+<footer id="footer" data-ccp-layout="compact-20261029">
+  <div class="ccp-footer-main">
+    <span class="ccp-footer-brand">{{ text_footer }}</span>
   {% if text_codecart_release %}<span class="ccp-footer-sep">·</span> <span class="ccp-footer-release">{{ text_codecart_release }}</span>{% endif %}
   {% if project_support_enabled %}
     <span class="ccp-footer-sep">·</span> <a class="btn btn-info btn-xs" href="{{ community_url|e }}" target="_blank" rel="noopener noreferrer"><i class="fa fa-comments" aria-hidden="true"></i> {{ text_community|e }}</a>
     <span class="ccp-footer-sep">·</span> <a href="{{ repository_url|e }}" target="_blank" rel="noopener noreferrer"><i class="fa fa-github" aria-hidden="true"></i> {{ text_repository|e }}</a>
     <span class="ccp-footer-sep">·</span> <a href="#ccp-project-support-modal" data-toggle="modal" class="ccp-project-support-link"><i class="fa fa-heart"></i> {{ text_project_support }}</a>
     <span class="ccp-footer-sep">·</span> <a href="#ccp-report-modal" data-toggle="modal" title="{{ text_report_title }}"><i class="fa fa-commenting-o"></i> {{ text_report }}</a>
+  {% endif %}
+  </div>
+  {% if environment_visible %}
+    <div class="ccp-footer-runtime">
+      <span class="ccp-footer-runtime-item"><span>{{ text_runtime_php }}:</span> <strong>{{ runtime_php_version }}</strong></span>
+      {% if runtime_db_version %}
+        <span class="ccp-footer-runtime-item" title="{{ runtime_db_version_full|e('html_attr') }}"><span>{{ runtime_db_name }}:</span> <strong>{{ runtime_db_version }}</strong></span>
+      {% endif %}
+      {% if runtime_db_charset %}<span class="ccp-footer-runtime-item"><span>{{ text_runtime_db_charset }}:</span> <strong>{{ runtime_db_charset }}</strong></span>{% endif %}
+      {% if runtime_web_server %}<span class="ccp-footer-runtime-item"><span>{{ text_runtime_web_server }}:</span> <strong>{{ runtime_web_server }}</strong></span>{% endif %}
+      {% if runtime_ioncube_version %}
+        <span class="ccp-footer-runtime-item"><span>{{ text_runtime_ioncube }}:</span> <strong>{{ runtime_ioncube_version }}</strong></span>
+      {% endif %}
+      <span class="ccp-footer-runtime-item" title="{{ text_runtime_time_hint }}">
+        <span>{{ text_runtime_server_time }}:</span>
+        <time datetime="{{ runtime_server_time_iso }}">{{ runtime_server_time }}</time>
+      </span>
+
+    </div>
   {% endif %}
 </footer></div>
 
@@ -15,7 +35,7 @@
     <div class="modal-content">
       <div class="ccp-project-hero">
         <button type="button" class="close" data-dismiss="modal" aria-label="{{ project_close }}"><span aria-hidden="true">&times;</span></button>
-        <div class="ccp-project-brandline"><span class="ccp-project-logo"><i class="fa fa-shopping-cart"></i></span><span>CodeCart PRO</span><span class="ccp-project-badge">3.0.6.0</span></div>
+        <div class="ccp-project-brandline"><span class="ccp-project-logo"><i class="fa fa-shopping-cart"></i></span><span>CodeCart PRO</span><span class="ccp-project-badge">{{ version|default("3.0.6.1") }}</span></div>
         <h3 id="ccp-project-support-title">{{ project_title }}</h3>
         <p>{{ project_subtitle }}</p>
       </div>
@@ -118,8 +138,41 @@
 <script src="view/javascript/codecart/project-support.js?v=3.0.6.0-qr3" type="text/javascript"></script>
 {% endif %}
 
-{% for asset_id, asset in modern_assets %}
+{% for asset in modern_assets %}
 {% if asset.preload %}<link rel="preload" href="{{ asset.url }}" as="{% if asset.type == 'style' %}style{% else %}script{% endif %}" />{% endif %}
 {% if asset.type == 'style' %}<link rel="stylesheet" href="{{ asset.url }}" media="{{ asset.media }}" />{% elseif asset.type == 'script' %}<script src="{{ asset.url }}"{% if asset.module %} type="module"{% else %} type="text/javascript"{% endif %}{% if asset.defer %} defer{% endif %}{% if asset.async %} async{% endif %}></script>{% endif %}
 {% endfor %}
+<script>
+(function () {
+  'use strict';
+  // Add reset next to existing list filter actions; preserve route and CSRF token.
+  function addResetButtons() {
+    var containers = document.querySelectorAll('[id^="filter-"]');
+    containers.forEach(function (container) {
+      var action = container.querySelector('#button-filter, button[id^="button-filter"], .btn-filter');
+      if (!action || container.querySelector('.ccp-reset-list-filter, #button-reset-filter')) { return; }
+      var url;
+      try { url = new URL(window.location.href); } catch (e) { return; }
+      var changed = false;
+      Array.from(url.searchParams.keys()).forEach(function (key) {
+        if (/^filter_/.test(key)) { url.searchParams.delete(key); changed = true; }
+      });
+      if (url.searchParams.has('page')) { url.searchParams.delete('page'); changed = true; }
+      var label = {{ text_reset_filter|json_encode|raw }};
+      var reset = document.createElement('a');
+      reset.className = 'btn btn-default ccp-reset-list-filter';
+      reset.href = url.pathname + '?' + url.searchParams.toString();
+      reset.title = label;
+      reset.textContent = label;
+      reset.style.marginLeft = '6px';
+      if (changed || container.querySelector('input,select')) { action.insertAdjacentElement('afterend', reset); }
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', addResetButtons);
+  } else {
+    addResetButtons();
+  }
+}());
+</script>
 </body></html>

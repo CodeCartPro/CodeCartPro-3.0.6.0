@@ -4,7 +4,6 @@
 
 class ControllerExtensionModuleBlogLatest extends Controller {
 	public function index($setting) {
-		$limit = max(1, min(30, (int)($setting['limit'] ?? 4)));
 		$width = max(40, min(2000, (int)($setting['width'] ?? 200)));
 		$height = max(40, min(2000, (int)($setting['height'] ?? 200)));
 		$data['image_width'] = $width;
@@ -38,10 +37,17 @@ class ControllerExtensionModuleBlogLatest extends Controller {
 
 		$this->load->model('tool/image');
 
+				$data['blog_show_date'] = $this->config->get('configblog_show_date') === null || (bool)$this->config->get('configblog_show_date');
+		$data['blog_show_reviews'] = $this->config->get('configblog_show_reviews') === null || (bool)$this->config->get('configblog_show_reviews');
+		$data['blog_show_views'] = $this->config->get('configblog_show_views') === null || (bool)$this->config->get('configblog_show_views');
 		$data['articles'] = array();
 
 		$limit = max(1, min(30, (int)($setting['limit'] ?? 4)));
-		$results = $this->model_blog_article->getLatestArticleCards($limit);
+		$candidateLimit = \CodeCart\Core\InternalLinking::candidateLimit($this->registry,$limit);
+		$relation = new \CodeCart\Core\RelationLayer($this->registry);
+		$results = $relation->storefrontEnabled() ? $this->model_blog_article->hydrateRelationArticleCards($relation->recommendedArticleCards('latest',0,$candidateLimit)) : $this->model_blog_article->getLatestArticleCards($candidateLimit);
+
+		$results = \CodeCart\Core\InternalLinking::selectAutomaticCards($this->registry,$results,$limit,'article');
 
 		if ($results) {
 			foreach ($results as $result) {
@@ -65,13 +71,15 @@ class ControllerExtensionModuleBlogLatest extends Controller {
 					'rating'      => $rating,
 					'date_added'  => date($this->language->get('date_format_short'), strtotime($result['date_added'])),
 					'viewed'      => $result['viewed'],
-					'href'        => $this->url->link('blog/article', 'article_id=' . $result['article_id'])
+					'href'        => (($result['_source'] ?? 'article') === 'news') ? $this->url->link('information/uni_news_story', 'news_id=' . (int)$result['article_id']) : $this->url->link('blog/article', 'article_id=' . (int)$result['article_id'])
 				);
 			}
 
 			$this->document->addStyle('catalog/view/javascript/codecart/modules/native-modules.css?v=3.0.6.0-9');
-		$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-7', 'footer');
-		return $this->load->view('extension/module/blog_latest', $data);
+		$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-8', 'footer');
+		$html = $this->load->view('extension/module/blog_latest', $data);
+        if (trim((string)$html)!=='') { \CodeCart\Core\InternalLinking::rememberCards($this->registry,$data['articles']); }
+        return $html;
 		}
 	}
 }

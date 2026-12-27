@@ -53,12 +53,12 @@
               <td class="text-left">{{ coupon.code }}</td>
               <td class="text-right">{{ coupon.orders }}</td>
               <td class="text-right">{{ coupon.total }}</td>
-              <td class="text-right"><a href="{{ coupon.edit }}" data-toggle="tooltip" title="{{ button_edit }}" class="btn btn-primary"><i class="fa fa-pencil"></i></a></td>
+              <td class="text-right"><a href="{{ coupon.edit }}" data-toggle="tooltip" title="{{ button_edit }}" class="btn btn-primary ccp-icon-action"><i class="fa fa-pencil"></i></a></td>
             </tr>
             {% endfor %}
             {% else %}
             <tr>
-              <td class="text-center" colspan="6">{{ text_no_results }}</td>
+              <td class="text-center" colspan="5">{{ text_no_results }}</td>
             </tr>
             {% endif %}
             </tbody>

@@ -1,0 +1,182 @@
+/* Compact hierarchy editor: no sidebar overrides, no horizontal scrolling at desktop width. */
+.cc-tree-switch { margin: 0 10px 0 0; }
+.cc-category-sort {
+  display: inline-block;
+  width: 66px;
+  max-width: 100%;
+  height: 30px;
+  padding: 4px 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  color: inherit;
+  background: #fff;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.cc-category-sort:focus { outline: 2px solid #80b6ed; outline-offset: 1px; }
+.cc-category-sort.is-saved { border-color: #14945a; box-shadow: inset 0 0 0 1px #14945a; }
+.cc-category-sort:disabled { cursor: progress; opacity: .6; }
+.cc-tree-editor { min-width: 0; }
+.cc-tree-hint { color: #586579; margin: 0 0 12px; font-size: 12px; line-height: 1.5; }
+.cc-tree-root {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  margin-bottom: 5px;
+  color: #284f85;
+  background: #f1f6fd;
+  border: 1px dashed #91b8e8;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.cc-tree-root.is-over { outline: 2px solid #1166cc; outline-offset: 1px; background: #dbeafa; }
+.cc-tree-rows { display: flex; flex-direction: column; min-width: 0; }
+.cc-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  border-bottom: 1px solid #e1e7ee;
+  padding: 5px 10px 5px calc(10px + var(--cc-tree-depth, 0) * 22px);
+  box-sizing: border-box;
+  transition: background .12s;
+  background: transparent;
+}
+.cc-tree-row[hidden] { display: none !important; }
+.cc-tree-row:nth-child(even) { background: #fafbfd; }
+.cc-tree-row.is-over { background: #e2f1fe; outline: 2px solid #2385da; outline-offset: -2px; }
+.cc-tree-row.is-dragging { opacity: .45; }
+.cc-tree-handle { color: #63748a; cursor: grab; padding: 7px 4px; touch-action: none; user-select: none; }
+.cc-tree-handle:active { cursor: grabbing; }
+.cc-tree-collapse {
+  width: 25px;
+  height: 28px;
+  flex: 0 0 25px;
+  border: 0;
+  color: #65768c;
+  background: transparent;
+}
+.cc-tree-collapse.is-collapsed .fa { transform: rotate(-90deg); }
+.cc-tree-collapse.is-placeholder { visibility: hidden; }
+.cc-tree-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cc-tree-row .cc-category-sort { flex: 0 0 66px; }
+.cc-tree-move { flex: 0 0 auto; }
+.cc-tree-selected-parent { margin: 9px 0; font-size: 12px; }
+.cc-tree-notification { position: sticky; top: 2px; z-index: 20; margin: 6px 16px; }
+@media (max-width: 767px) {
+  .cc-tree-row { gap: 5px; padding-left: calc(5px + var(--cc-tree-depth, 0) * 12px); min-height: 42px; }
+  .cc-tree-handle { display: none; }
+  .cc-tree-collapse { width: 20px; flex-basis: 20px; }
+  .cc-tree-row .cc-category-sort { flex-basis: 54px; }
+  .cc-category-sort { width: 54px; height: 32px; font-size: 12px; }
+  .cc-tree-name { font-size: 12px; }
+  .cc-tree-hint { font-size: 11px; }
+}
+
+/* Inline sort editing: compact value with pencil, matching product list. */
+.cc-category-sort-wrap { display: inline-flex; align-items: center; gap: 5px; justify-content: flex-end; }
+.cc-category-sort-wrap .cc-category-sort { width: 54px; flex: 0 0 54px; }
+.cc-category-sort-pencil { border: 0; background: transparent; padding: 4px; color: #0872ce; cursor: pointer; }
+.cc-category-sort-pencil:hover,.cc-category-sort-pencil:focus { color: #054b91; }
+.cc-category-sort[readonly] { background: transparent; border-color: transparent; cursor: default; box-shadow: none; }
+.cc-tree-row .cc-category-sort-wrap { flex: 0 0 88px; }
+.cc-tree-handle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; border-radius: 4px; }
+.cc-tree-handle:hover { background: #e4efff; color: #0869be; }
+@media(max-width:767px){ .cc-tree-handle { display: inline-flex; } .cc-tree-row .cc-category-sort-wrap { flex-basis: 76px; } .cc-category-sort-wrap .cc-category-sort { width: 43px; flex-basis: 43px; } }
+
+/* Consistent compact input without browser spinner, matching product-list inline edit. */
+.cc-category-sort-wrap { display:inline-flex; align-items:center; justify-content:flex-end; gap:5px; white-space:nowrap; }
+.cc-category-sort-wrap .cc-category-sort { width:50px!important; flex:0 0 50px; padding:4px 6px; border-radius:5px; text-align:center; font-variant-numeric:tabular-nums; }
+.cc-category-sort-wrap .cc-category-sort[readonly] { outline:none; box-shadow:none; }
+.cc-category-sort-wrap .cc-category-sort-pencil { flex:0 0 24px; width:24px; min-height:30px; padding:3px; font-size:14px; }
+.cc-tree-list-row { display:table-row!important; }
+.cc-category-list-drag .cc-tree-list-row .cc-tree-handle { display:inline-flex!important; margin-right:7px; width:22px; min-height:28px; vertical-align:middle; color:#667b93; cursor:grab; touch-action:none; }
+.cc-category-list-drag .cc-tree-list-row .cc-tree-handle:active { cursor:grabbing; }
+.cc-category-list-drag .cc-tree-list-row.is-over > td { background:#e6f3ff!important; box-shadow:inset 0 2px 0 #0872ce; }
+.cc-category-list-drag .cc-tree-list-row.is-dragging { opacity:.55; }
+@media(max-width:767px){.cc-category-list-drag .cc-tree-list-row .cc-tree-handle {display:inline-flex!important}}
+
+
+/* One hierarchy table for both catalog and blog; all levels keep their drag handles. */
+.cc-category-list-drag .cc-tree-list-row[hidden] { display: none !important; }
+.cc-category-list-drag .cc-tree-list-row .cc-tree-indent {
+  display:inline-block; vertical-align:middle;
+  width:calc(min(var(--cc-tree-depth,0),20) * 17px);
+}
+.cc-category-list-drag .cc-tree-collapse {
+  display:inline-flex;align-items:center;justify-content:center;
+  vertical-align:middle;width:24px;height:26px;min-width:24px;margin-right:3px;
+  padding:0;border:0;background:transparent;color:#47627f;cursor:pointer;
+}
+.cc-category-list-drag .cc-tree-collapse .fa-solid { font-size: 17px; line-height: 22px; }
+.cc-category-list-drag .cc-tree-collapse:focus-visible { outline:2px solid #086bd3;outline-offset:1px;border-radius:4px; }
+.cc-category-list-drag .cc-tree-collapse.is-placeholder { visibility:hidden; }
+.cc-category-list-drag .cc-tree-list-row .cc-tree-handle {display:inline-flex!important;}
+.cc-tree-expand-all {
+  display:inline-flex!important;align-items:center;justify-content:center;gap:8px;
+  margin:0 0 0 10px!important;padding:8px 14px!important;
+  min-height:36px!important;border:1px solid #0862bc!important;
+  background:#086bd3!important;color:#fff!important;
+  border-radius:6px!important;box-shadow:0 2px 6px rgba(10,83,161,.16);
+  font-size:13px!important;font-weight:600!important;line-height:18px!important;
+  white-space:nowrap;transition:background .15s ease,box-shadow .15s ease;
+}
+.cc-tree-expand-all i {font-size:14px!important;line-height:18px!important;flex:0 0 auto}
+.cc-tree-expand-all:hover,.cc-tree-expand-all:focus {
+  background:#0757ad!important;border-color:#0757ad!important;color:#fff!important;
+  box-shadow:0 3px 9px rgba(10,83,161,.2);
+}
+.cc-tree-expand-all[aria-expanded="true"] {background:#225a92!important;border-color:#225a92!important}
+@media(max-width:600px){.cc-tree-expand-all{padding:7px 10px!important;font-size:12px!important;max-width:calc(100vw - 120px)}.cc-tree-expand-label{overflow:hidden;text-overflow:ellipsis}}
+
+.cc-tree-root {cursor:default;}
+@media(max-width:767px) {
+  .cc-category-list-drag .cc-tree-list-row .cc-tree-indent {width:calc(min(var(--cc-tree-depth,0),20) * 11px);}
+  .cc-category-list-drag .cc-tree-collapse {width:20px;min-width:20px;}
+}
+
+/* Compact drop destination for moving any nested category to the root. */
+.cc-tree-root-inline {
+  display:flex;align-items:center;gap:7px;
+  min-height:34px;padding:6px 12px;margin:0 0 10px;
+  border:1px dashed #c1d0e1;border-radius:8px;
+  background:#f7fafc;color:#50647c;font-size:12px;
+}
+.cc-tree-root-inline.is-over {border-color:#0b6fd3;outline:2px solid #0b6fd3;background:#e5f2ff}
+
+/* Category titles are full-size, keyboard-accessible expand controls. */
+.cc-category-list-drag .cc-tree-name-toggle{display:inline;max-width:calc(100% - 110px);padding:3px 5px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left;vertical-align:middle;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-category-list-drag .cc-tree-name-toggle:hover{color:#086bd3;background:rgba(8,107,211,.08)}
+.cc-category-list-drag .cc-tree-name-toggle:focus-visible{outline:2px solid #086bd3;outline-offset:2px}
+
+/* Inline indexing state, shared by catalog and blog categories. */
+.cc-category-index-switch{display:inline-flex;align-items:center;justify-content:center;position:relative;width:42px;height:25px;cursor:pointer;vertical-align:middle;margin:0}
+.cc-category-index-switch > input.cc-category-index-toggle{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;padding:0;border:0;cursor:pointer;z-index:1;box-sizing:border-box}
+.cc-category-index-switch > input.cc-category-index-toggle::after{content:none}
+.cc-category-index-track{position:relative;display:block;flex:0 0 40px;box-sizing:border-box;width:40px;height:22px;border-radius:12px;background:#9aa6b2;transition:background .15s ease;pointer-events:none}
+.cc-category-index-track:after{content:'';position:absolute;box-sizing:border-box;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .15s ease}
+.cc-category-index-toggle:checked + .cc-category-index-track{background:#20a365}
+.cc-category-index-toggle:checked + .cc-category-index-track:after{transform:translateX(18px)}
+.cc-category-index-toggle:focus-visible + .cc-category-index-track{outline:2px solid #086bd3;outline-offset:2px}
+.cc-category-index-toggle:disabled + .cc-category-index-track{opacity:.55;cursor:wait}
+
+/* Larger root target ensures nested categories can be dropped reliably. */
+.cc-tree-root-inline{min-height:46px;position:relative;z-index:1;cursor:default;touch-action:auto}
+.cc-tree-root-inline.is-over{background:#d8ecff;color:#075ab5;border-style:solid;box-shadow:inset 0 0 0 1px #086bd3}
+
+/* First-paint stabilization: nested hierarchy rows are collapsed before
+   deferred JS runs. The no-JavaScript view remains fully expanded. */
+html.cc-tree-js .cc-category-list-drag:not(.cc-tree-ready) .cc-tree-list-row[data-cc-tree-depth]:not([data-cc-tree-depth="0"]) {
+  display: none !important;
+}
+
+#form-category .cc-menu-columns {
+  width: 58px; height: 32px; padding: 3px 6px; border: 1px solid #c6d1de;
+  border-radius: 6px; background-color: #fff; color: #23384e; text-align: center;
+}
+#form-category .cc-menu-columns:focus-visible { outline: 2px solid #086bd3; }
+#form-category .cc-menu-columns:disabled { opacity: .55; cursor: wait; }
+#form-category .cc-category-list-drag td.left { overflow-wrap: anywhere; white-space: normal; }
