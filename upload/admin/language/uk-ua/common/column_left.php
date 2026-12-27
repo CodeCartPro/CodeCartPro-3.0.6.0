@@ -133,9 +133,19 @@ $_['text_blog_category']               = 'Категорії блогу';
 $_['text_blog_review']                 = 'Відгуки блогу';
 $_['text_blog_setting']                = 'Налаштування блогу';
 $_['text_product_stats']               = 'Товари';
-$_['text_complete_status']             = 'Увімкнено'; 
-$_['text_processing_status']           = 'Немає в наявності'; 
-$_['text_other_status']                = 'Вимкнено';
+$_['text_all_products'] = 'Усі товари';
+$_['text_stats_enabled'] = 'Увімкнено';
+$_['text_stats_out_of_stock'] = 'Немає в наявності';
+$_['text_stats_disabled'] = 'Вимкнено';
+$_['text_stats_no_image'] = 'Без головного фото';
+$_['text_stats_no_category'] = 'Без категорії';
+$_['text_stats_no_price'] = 'Без ціни';
+$_['text_stats_zero_quantity'] = 'Нульовий залишок';
+$_['text_stats_small_image'] = 'Фото < 500×500';
+$_['button_stats_scan'] = 'Перевірити фото';
+$_['text_stats_scan_progress'] = 'Перевірено %1 з %2 товарів.';
+$_['text_stats_scan_complete'] = 'Перевірено товарів: %1. Знайдено: %2. Не вдалося прочитати файлів: %3.';
+$_['text_stats_scan_error'] = 'Не вдалося перевірити фото. Натисніть кнопку ще раз, щоб повторити.';
 $_['text_scheduler'] = 'Cron / Планувальник';
 
 // CodeCart PRO: completed Ukrainian language keys.
@@ -155,3 +165,5 @@ $_['text_stock_notify'] = 'Очікують надходження';
 $_['text_lost_urls'] = 'Втрачені адреси (404)';
 
 $_['text_public_document'] = 'Публічні документи';
+$_['text_search_query'] = 'Пошукові запити';
+$_['text_seo_diagnostics'] = 'SEO-діагностика';

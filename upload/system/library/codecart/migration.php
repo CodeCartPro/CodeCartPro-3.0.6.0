@@ -2,8 +2,9 @@
 namespace CodeCart;
 
 class Migration {
-    const VERSION = '3.0.6.0';
-    const PRESENTATION_SCHEMA_VERSION = '32';
+    const VERSION = '3.0.6.1';
+    const PREVIOUS_EQUIVALENT_SCHEMA = '3.0.6.0';
+    const PRESENTATION_SCHEMA_VERSION = '47';
 
     private $db;
     private $config;
@@ -16,16 +17,20 @@ class Migration {
         $this->log = $registry->get('log');
     }
 
-    public function run() {
+    public function run(bool $explicitUpgrade = false) {
         // Database schema and package filesystem state have separate versions. A maintenance
         // package can refresh Composer/vendor without changing the DB schema version.
         $schemaCurrent = (string)$this->config->get('codecart_core_schema_version') === self::VERSION
+            && (string)$this->config->get('codecart_presentation_schema_version') === self::PRESENTATION_SCHEMA_VERSION;
+        // The 3.0.6.1 schema catalog has identical table definitions. Promote
+        // a completed 3.0.6.0/47 schema without replaying older migrations.
+        $schemaMarkerOnly = (string)$this->config->get('codecart_core_schema_version') === self::PREVIOUS_EQUIVALENT_SCHEMA
             && (string)$this->config->get('codecart_presentation_schema_version') === self::PRESENTATION_SCHEMA_VERSION;
         $forceRepair = defined('CODECART_FORCE_REPAIR') && CODECART_FORCE_REPAIR;
         $filesystemPending = $forceRepair || $this->hasPendingFilesystemUpdate();
 
         // Zero-work steady state: no advisory lock or DB reconciliation when both are current.
-        if ($schemaCurrent && !$filesystemPending) {
+        if ($schemaCurrent && !$filesystemPending && !$explicitUpgrade) {
             return;
         }
 
@@ -51,7 +56,26 @@ class Migration {
             $this->removeObsoleteCookiePresetPngs();
 
             // Package-only maintenance update: filesystem work is complete; do not rerun DB migration.
-            if ($schemaCurrent) {
+            if ($schemaCurrent || $schemaMarkerOnly) {
+                // Older package-only upgrades may have skipped optional feature tables.
+                $this->currentStep = 'search_statistics';
+                $this->ensureSearchStatsTable();
+                $this->currentStep = 'order_read_state';
+                $this->ensureOrderReadStateTable();
+                // A package-only update or explicit Repair must also restore a missing core extra-tab table.
+                // CREATE IF NOT EXISTS preserves all existing merchant tab content.
+                $this->currentStep = 'catalog.product_extra_tab';
+                $this->ensureProductExtraTabTable();
+                $this->currentStep = 'relation_article_topic';
+                $this->ensureArticleTopicIndex();
+                $this->currentStep = 'database_modernization_flag';
+                $this->updateDatabaseModernizationFlag();
+                if ($schemaMarkerOnly) {
+                    $this->currentStep = 'migration_history';
+                    $this->recordMigration('core', 'core-' . self::VERSION, self::VERSION, hash('sha256', self::VERSION));
+                    $this->saveVersion();
+                    $this->config->set('codecart_core_schema_version', self::VERSION);
+                }
                 $this->currentStep = 'template_cache';
                 $this->clearTemplateCache();
                 $this->invalidateModificationCacheMarker($forceRepair ? 'core_repair' : 'core_updated');
@@ -65,6 +89,8 @@ class Migration {
             $this->ensureSettingSerializedDefault();
             $this->currentStep = 'relation_layer';
             $this->ensureRelationInfrastructure();
+            $this->currentStep = 'relation_article_topic';
+            $this->ensureArticleTopicIndex();
             $this->currentStep = 'layout_integrity';
             $this->cleanupLegacyLayoutNoops();
 
@@ -80,6 +106,7 @@ class Migration {
             $this->ensureOrderProductSkuSnapshot();
             $this->ensureVarchar('voucher', 'code', 32);
             $this->ensureVarchar('order_voucher', 'code', 32);
+            $this->ensureVarchar('order', 'shipping_company', 60);
             $this->currentStep = 'ocstore_compatibility';
             $this->ensureOcStoreCompatibilityTables();
             $this->ensureOcStoreSeoCompatibilityColumns();
@@ -87,14 +114,18 @@ class Migration {
             $this->currentStep = 'commerce_columns';
             $this->ensureMainCategoryCompatibility();
             $this->ensureProductTaxDisplayMode();
+            $this->ensureProductCondition();
+            $this->ensureCustomFieldDefaultTranslations();
+            $this->ensureProductOptionTranslations();
             $this->ensureProductExtraTabTable();
             $this->ensurePurchaseBlockTable();
             $this->ensureFormBuilderTables();
             $this->ensureTaxDisplayDefault();
             $this->ensureCurrencyDisplayDefaults();
-            $this->ensureManufacturerImageDefaults();
             $this->currentStep = 'language_and_seo';
             $this->ensureLanguageUrlPrefix();
+            $this->currentStep = 'admin_language_preferences';
+            $this->ensureAdminLanguagePreferenceTable();
             // Preserve existing aliases but fill genuinely missing entity SEO URLs from names.
             // This is additive only: non-empty merchant keywords are never overwritten.
             $this->backfillMissingSeoUrls();
@@ -107,12 +138,18 @@ class Migration {
             // Legacy/regional extensions are intentionally preserved on UPDATE.
             // FULL omits obsolete bundled components, but migration must never uninstall a payment/shipping/integration chosen by an existing store.
 
-            // Keep automatic UPDATE migrations bounded. Large customer/order history
-            // tables are already modernized in fresh-install SQL, but are not rebuilt
-            // implicitly on a live store where ALTER may cause a long lock.
+            // Explicit backed-up upgrades must accept the same valid IPv6 values as fresh installs.
             foreach (array(
                 array('api_ip', 'ip'),
                 array('api_session', 'ip'),
+                array('customer', 'ip'),
+                array('customer_activity', 'ip'),
+                array('customer_ip', 'ip'),
+                array('customer_login', 'ip'),
+                array('customer_online', 'ip'),
+                array('customer_search', 'ip'),
+                array('order', 'ip'),
+                array('order', 'forwarded_ip'),
                 array('user', 'ip')
             ) as $column) {
                 $this->ensureVarchar($column[0], $column[1], 45);
@@ -131,6 +168,9 @@ class Migration {
             // Upload tokens are resolved by code throughout cart/order/account/admin flows.
             // Index the lookup key so performance does not degrade with accumulated upload history.
             $this->ensureIndex('upload', 'code', array('code'), array('code' => 191));
+            // Restore the category identity key on legacy ocStore databases where it was lost.
+            // Never force an index when duplicate category IDs exist.
+            $this->ensureUniqueIndexIfNoDuplicates('category', 'category_id', array('category_id'));
             $this->ensureUniqueIndexIfNoDuplicates('voucher', 'code', array('code'));
             $this->ensureIndex('product_option', 'product_id', array('product_id'));
             $this->ensureIndex('product_option_value', 'product_id', array('product_id'));
@@ -142,6 +182,13 @@ class Migration {
             $this->ensureIndex('module', 'code', array('code'));
             $this->ensureIndex('article_to_blog_category', 'blog_category_id', array('blog_category_id'));
             $this->ensureIndex('product_related', 'related_id', array('related_id'));
+            // Storefront search and the manufacturer page look products up by code and manufacturer;
+            // the full-length name index serves LIKE '%word%' from the index alone and the admin name sort.
+            $this->ensureIndex('product', 'manufacturer_id', array('manufacturer_id'));
+            foreach (array('model', 'sku', 'upc', 'ean', 'jan', 'isbn', 'mpn') as $codeColumn) {
+                $this->ensureIndex('product', $codeColumn, array($codeColumn));
+            }
+            $this->ensureFullLengthIndex('product_description', 'language_name', array('language_id', 'name'));
             $this->ensureIndex('article_related', 'related_id', array('related_id'));
             $this->ensureIndex('article_related_wb', 'category_id', array('category_id'));
             $this->ensureIndex('article_related_mn', 'manufacturer_id', array('manufacturer_id'));
@@ -183,7 +230,6 @@ class Migration {
             $this->ensureSeoModeConsistency();
             $this->ensureBundledDemoPresentationData();
             $this->enableConfiguredPurchaseBlocksFromRc88();
-            $this->localizeBundledUkrainianDefaults();
             $this->ensureCodeCartThemeExtension();
             $this->ensureBundledModuleExtensions();
             $this->ensureCheckoutPaymentExtensions();
@@ -191,6 +237,26 @@ class Migration {
             $this->ensureEditorDefault();
             $this->ensureStockNotifyInfrastructure();
             $this->ensureMailCampaignInfrastructure();
+            $this->ensureMailAuditTable();
+            $this->ensureSearchStatsTable();
+            $this->currentStep = 'order_read_state';
+            $this->ensureOrderReadStateTable();
+            $this->currentStep = 'catalog.product_photo_scan';
+            $this->ensureProductPhotoScanTables();
+            $this->currentStep = 'core_feature_defaults';
+            $this->ensureUnicodeCollation(array('mail_campaign', 'mail_campaign_queue', 'mail_suppression', 'stock_notify'));
+            // Registered cart reminders require a dedicated, per-store consent record.
+            // This is schema-only; no reminder task is switched on during migration.
+            $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "codecart_cart_registered_consent` (
+                `store_id` INT UNSIGNED NOT NULL,
+                `customer_id` INT UNSIGNED NOT NULL,
+                `session_id` VARCHAR(128) NOT NULL,
+                `consent` TINYINT(1) NOT NULL DEFAULT 1,
+                `date_modified` DATETIME NOT NULL,
+                PRIMARY KEY (`store_id`,`customer_id`,`session_id`),
+                KEY `consent_expiry` (`date_modified`),
+                KEY `session_lookup` (`customer_id`,`session_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
             $this->ensureCoreSchedulerTasks();
             $this->ensureSchedulerAdminPermission();
             $this->ensureCoreToolsAdminPermission();
@@ -222,6 +288,8 @@ class Migration {
             $this->ensureCodeCartStructuredDataEvent();
             $this->currentStep = 'events.cookie_consent';
             $this->ensureCodeCartCookieConsentEvent();
+            $this->currentStep = 'events.admin_audit';
+            $this->ensureCodeCartAdminAuditEvent();
             $this->currentStep = 'filesystem.preserve';
             // .htaccess and robots.txt are deployment/merchant files. UPDATE never rewrites them.
             // Do not rewrite config.php or relocate storage automatically during UPDATE.
@@ -233,6 +301,7 @@ class Migration {
             $this->recordMigration('core', 'core-' . self::VERSION, self::VERSION, hash('sha256', self::VERSION));
             $this->saveVersion();
             $this->config->set('codecart_core_schema_version', self::VERSION);
+            $this->setPresentationSchemaMarker();
             $this->currentStep = 'template_cache';
             $this->clearTemplateCache();
             $this->invalidateModificationCacheMarker($forceRepair ? 'core_repair' : 'core_updated');
@@ -258,6 +327,50 @@ class Migration {
     }
 
 
+
+    private function ensureMailAuditTable() {
+        if (!class_exists('\CodeCart\Core\MailAudit', false)) {
+            require_once(__DIR__ . '/src/MailAudit.php');
+        }
+        \CodeCart\Core\MailAudit::install($this->db);
+    }
+
+    private function ensureProductPhotoScanTables() {
+        $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "codecart_product_photo_scan` (
+            `scan_id` TINYINT UNSIGNED NOT NULL,
+            `generation` INT UNSIGNED NOT NULL DEFAULT 0,
+            `result_generation` INT UNSIGNED DEFAULT NULL,
+            `last_product_id` INT UNSIGNED NOT NULL DEFAULT 0,
+            `max_product_id` INT UNSIGNED NOT NULL DEFAULT 0,
+            `total` INT UNSIGNED NOT NULL DEFAULT 0,
+            `checked` INT UNSIGNED NOT NULL DEFAULT 0,
+            `matched` INT UNSIGNED NOT NULL DEFAULT 0,
+            `skipped` INT UNSIGNED NOT NULL DEFAULT 0,
+            `started_at` DATETIME DEFAULT NULL,
+            `finished_at` DATETIME DEFAULT NULL,
+            PRIMARY KEY (`scan_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "codecart_product_photo_match` (
+            `slot` TINYINT UNSIGNED NOT NULL,
+            `product_id` INT UNSIGNED NOT NULL,
+            `generation` INT UNSIGNED NOT NULL,
+            `image` VARCHAR(255) NOT NULL,
+            PRIMARY KEY (`product_id`, `slot`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $this->db->query("INSERT IGNORE INTO `" . DB_PREFIX . "codecart_product_photo_scan` SET scan_id = 1");
+    }
+
+    private function ensureOrderReadStateTable() {
+        require_once __DIR__ . '/src/OrderReadState.php';
+        \CodeCart\Core\OrderReadState::install($this->db, DB_PREFIX);
+    }
+
+    private function ensureSearchStatsTable() {
+        if (!class_exists('\CodeCart\Core\SearchStats', false)) {
+            require_once(__DIR__ . '/src/SearchStats.php');
+        }
+        \CodeCart\Core\SearchStats::install($this->db);
+    }
 
     private function ensureCodeCartThemeExtension() {
         if (!$this->tableExists('extension') || !$this->tableExists('setting')) {
@@ -338,7 +451,6 @@ class Migration {
             if ($store->num_rows) { $storeName = (string)$store->row['value']; }
         }
         if (!in_array($storeName, array('CodeCart Demo Store', 'CodeCart PRO Demo Store'), true)) {
-            $this->setPresentationSchemaMarker();
             return;
         }
 
@@ -448,7 +560,6 @@ class Migration {
         }
 
         if (!$this->tableExists('layout_route') || !$this->tableExists('layout_module') || !$this->tableExists('module')) {
-            $this->setPresentationSchemaMarker();
             return;
         }
 
@@ -827,7 +938,7 @@ class Migration {
             $this->db->query("UPDATE `" . DB_PREFIX . "layout_module` SET sort_order='2' WHERE layout_id='1' AND code='html.36' AND position='content_top'");
         }
 
-        if (!$this->tableExists('codecart_purchase_block')) { $this->setPresentationSchemaMarker(); return; }
+        if (!$this->tableExists('codecart_purchase_block')) { return; }
         $existing = $this->db->query("SELECT owner_id FROM `" . DB_PREFIX . "codecart_purchase_block` WHERE owner_type='product' AND owner_id='42' AND language_id>0 AND data<>'[]' LIMIT 1");
         $seedPurchaseBlocks = !$existing->num_rows;
 
@@ -857,7 +968,6 @@ class Migration {
             $encoded = json_encode(\CodeCart\Core\PurchaseBlocks::sanitize($set[3]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $this->db->query("REPLACE INTO `" . DB_PREFIX . "codecart_purchase_block` SET owner_type='" . $this->db->escape($ownerType) . "', owner_id='" . $ownerId . "', language_id='" . $languageId . "', mode='1', data='" . $this->db->escape($encoded) . "'");
         }
-        $this->setPresentationSchemaMarker();
     }
 
     private function setPresentationSchemaMarker() {
@@ -881,77 +991,6 @@ class Migration {
         $this->config->set('theme_default_purchase_blocks_status', '1');
     }
 
-    private function localizeBundledUkrainianDefaults() {
-        if (!$this->tableExists('language')) { return; }
-        $language = $this->db->query("SELECT language_id FROM `" . DB_PREFIX . "language` WHERE LOWER(code) IN ('uk-ua','uk') ORDER BY language_id LIMIT 1");
-        if (!$language->num_rows) { return; }
-        $languageId = (int)$language->row['language_id'];
-
-        // Only exact stock/demo values are touched. Merchant-created names are preserved.
-        // Banner names are global (not language-specific), so translate bundled English names
-        // only when the existing store itself uses Ukrainian as its primary catalog language.
-        $primaryLanguage = '';
-        if ($this->tableExists('setting')) {
-            $primary = $this->db->query("SELECT value FROM `" . DB_PREFIX . "setting` WHERE store_id='0' AND code='config' AND `key`='config_language' LIMIT 1");
-            if ($primary->num_rows) { $primaryLanguage = strtolower(trim((string)$primary->row['value'])); }
-        }
-        if (in_array($primaryLanguage, array('uk-ua','uk'), true) && $this->tableExists('module')) {
-            $moduleNames = array(
-                'Category' => 'Категорія',
-                'Home Page' => 'Головна сторінка',
-                'Banner 1' => 'Банер 1'
-            );
-            $modules = $this->db->query("SELECT module_id, name, setting FROM `" . DB_PREFIX . "module` WHERE name IN ('Category','Home Page','Banner 1')");
-            foreach ($modules->rows as $module) {
-                $from = (string)$module['name'];
-                if (!isset($moduleNames[$from])) { continue; }
-                $setting = json_decode((string)$module['setting'], true);
-                if (is_array($setting) && isset($setting['name']) && (string)$setting['name'] === $from) {
-                    $setting['name'] = $moduleNames[$from];
-                    $encoded = json_encode($setting, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                } else { $encoded = (string)$module['setting']; }
-                $this->db->query("UPDATE `" . DB_PREFIX . "module` SET name='" . $this->db->escape($moduleNames[$from]) . "', setting='" . $this->db->escape($encoded) . "' WHERE module_id='" . (int)$module['module_id'] . "'");
-            }
-        }
-
-        if (in_array($primaryLanguage, array('uk-ua','uk'), true) && $this->tableExists('banner')) {
-            $bannerNames = array(
-                'HP Products' => 'Товари HP',
-                'Home Page Slideshow' => 'Слайдшоу головної сторінки',
-                'Manufacturers' => 'Виробники'
-            );
-            foreach ($bannerNames as $from => $to) {
-                $this->db->query("UPDATE `" . DB_PREFIX . "banner` SET name='" . $this->db->escape($to) . "' WHERE name='" . $this->db->escape($from) . "'");
-            }
-        }
-
-        if ($this->tableExists('customer_group_description')) {
-            $this->db->query("UPDATE `" . DB_PREFIX . "customer_group_description` SET name='За замовчуванням' WHERE language_id='" . $languageId . "' AND name='Default'");
-        }
-
-        if ($this->tableExists('attribute_group_description')) {
-            $map = array('Memory'=>'Пам\'ять','Technical'=>'Технічні характеристики','Motherboard'=>'Материнська плата','Processor'=>'Процесор');
-            foreach ($map as $from=>$to) {
-                $this->db->query("UPDATE `" . DB_PREFIX . "attribute_group_description` SET name='" . $this->db->escape($to) . "' WHERE language_id='" . $languageId . "' AND name='" . $this->db->escape($from) . "'");
-            }
-        }
-
-        if ($this->tableExists('attribute_description')) {
-            $map = array('Description'=>'Опис','No. of Cores'=>'Кількість ядер','Clockspeed'=>'Тактова частота');
-            foreach ($map as $from=>$to) {
-                $this->db->query("UPDATE `" . DB_PREFIX . "attribute_description` SET name='" . $this->db->escape($to) . "' WHERE language_id='" . $languageId . "' AND name='" . $this->db->escape($from) . "'");
-            }
-            $this->db->query("UPDATE `" . DB_PREFIX . "attribute_description` SET name=CONCAT('Тест ', SUBSTRING(name, 6)) WHERE language_id='" . $languageId . "' AND name REGEXP '^test [0-9]+$'");
-        }
-
-        if ($this->tableExists('category_description')) {
-            $this->db->query("UPDATE `" . DB_PREFIX . "category_description` SET name='Принтери' WHERE language_id='" . $languageId . "' AND name='Сканери' AND category_id='30'");
-            $this->db->query("UPDATE `" . DB_PREFIX . "category_description` SET name='Сканери' WHERE language_id='" . $languageId . "' AND name='Сканеры'");
-            $this->db->query("UPDATE `" . DB_PREFIX . "category_description` SET name='MP3-плеєри' WHERE language_id='" . $languageId . "' AND name='MP3 Плеери'");
-            $this->db->query("UPDATE `" . DB_PREFIX . "category_description` SET name=CONCAT('Тест ', SUBSTRING(name, 6)) WHERE language_id='" . $languageId . "' AND name REGEXP '^test [0-9]+$'");
-        }
-    }
-
     private function ensureTaxDisplayDefault() {
         $query = $this->db->query("SELECT setting_id FROM `" . DB_PREFIX . "setting` WHERE store_id = '0' AND code = 'config' AND `key` = 'config_tax_display' LIMIT 1");
         if (!$query->num_rows) {
@@ -966,12 +1005,40 @@ class Migration {
         }
     }
 
-    private function ensureManufacturerImageDefaults() {
-        // UPDATE must not change an existing storefront image geometry.
-        // Clean-install SQL owns the modern 160x160 default; upgrades preserve merchant values.
-        return;
+    /**
+     * Add a single low-cost, language-independent condition field.
+     * Existing products retain the same 'new' value as all pre-upgrade feeds.
+     */
+    private function ensureProductCondition() {
+        if (!$this->tableExists('product')) { return; }
+        $columns = $this->columnMap('product');
+        if (!isset($columns['condition'])) {
+            $this->db->query("ALTER TABLE `" . DB_PREFIX . "product` ADD `condition` VARCHAR(12) NOT NULL DEFAULT 'new' AFTER `shipping`");
+        }
     }
 
+    private function ensureCustomFieldDefaultTranslations() {
+        // Null means the historical shared custom_field.value. Merchant data is preserved.
+        if ($this->tableExists('custom_field_description') &&
+            !$this->columnExists('custom_field_description', 'default_value')) {
+            $this->db->query("ALTER TABLE `" . DB_PREFIX . "custom_field_description` ADD `default_value` TEXT NULL DEFAULT NULL AFTER `name`");
+        }
+    }
+
+    /**
+     * Localized defaults for text/textarea product options. Unlike selectable
+     * option values, native product_option.value has no language_id.
+     * The historical shared value remains untouched as a fallback.
+     */
+    private function ensureProductOptionTranslations() {
+        $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "codecart_product_option_translation` (
+            `product_option_id` int(11) NOT NULL,
+            `language_id` int(11) NOT NULL,
+            `value` text NOT NULL,
+            PRIMARY KEY (`product_option_id`,`language_id`),
+            KEY `language_id` (`language_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
 
     private function ensureProductTaxDisplayMode() {
         if (!$this->tableExists('product')) { return; }
@@ -1211,6 +1278,16 @@ class Migration {
         if (!$ipIndex->num_rows) { $this->db->query("ALTER TABLE `" . DB_PREFIX . "customer_online` ADD KEY `ip` (`ip`)"); }
     }
 
+    private function ensureAdminLanguagePreferenceTable() {
+        // Separate from the global store language, with one preference per admin.
+        $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "codecart_admin_language` (
+            `user_id` INT(11) NOT NULL,
+            `language_code` VARCHAR(16) NOT NULL,
+            `date_modified` DATETIME NOT NULL,
+            PRIMARY KEY (`user_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
+
     private function ensureLanguageUrlPrefix() {
         if (!$this->tableExists('language')) { return; }
 
@@ -1228,7 +1305,6 @@ class Migration {
 
     private function backfillMissingSeoUrls() {
         if (!$this->tableExists('seo_url') || !$this->tableExists('language')) { return; }
-        if (!function_exists('codecart_unique_seo_keyword')) { return; }
 
         $sources = array();
 
@@ -1271,6 +1347,21 @@ class Migration {
 
         foreach ($sources as $source) {
             $rows = $this->db->query($source['sql']);
+
+            // Existing aliases of this entity type are read once; the former
+            // per-entity lookup dominated upgrades of large catalogs.
+            $existingAliases = array();
+            $aliasQuery = $this->db->query("SELECT seo_url_id, store_id, language_id, `query`, keyword FROM `" . DB_PREFIX . "seo_url` WHERE `query` LIKE '" . str_replace('_', '\\_', $source['prefix']) . "=%' ORDER BY seo_url_id ASC");
+            foreach ($aliasQuery->rows as $aliasRow) {
+                $aliasKey = (int)$aliasRow['store_id'] . ':' . (int)$aliasRow['language_id'] . ':' . (string)$aliasRow['query'];
+                if (!isset($existingAliases[$aliasKey])) { $existingAliases[$aliasKey] = array('keyword' => false, 'empty_id' => 0); }
+                if (trim((string)$aliasRow['keyword']) !== '') {
+                    $existingAliases[$aliasKey]['keyword'] = true;
+                } elseif (!$existingAliases[$aliasKey]['empty_id']) {
+                    $existingAliases[$aliasKey]['empty_id'] = (int)$aliasRow['seo_url_id'];
+                }
+            }
+
             foreach ($rows->rows as $row) {
                 $entityId = (int)$row['entity_id'];
                 $languageId = (int)$row['language_id'];
@@ -1279,14 +1370,11 @@ class Migration {
                 if ($entityId < 1 || $languageId < 1 || $title === '') { continue; }
 
                 $entityQuery = $source['prefix'] . '=' . $entityId;
-                $existing = $this->db->query("SELECT seo_url_id, keyword FROM `" . DB_PREFIX . "seo_url` WHERE store_id='" . $storeId . "' AND language_id='" . $languageId . "' AND `query`='" . $this->db->escape($entityQuery) . "' ORDER BY seo_url_id ASC");
-                $emptyId = 0;
-                $hasKeyword = false;
-                foreach ($existing->rows as $existingRow) {
-                    if (trim((string)$existingRow['keyword']) !== '') { $hasKeyword = true; break; }
-                    if (!$emptyId) { $emptyId = (int)$existingRow['seo_url_id']; }
-                }
+                $aliasKey = $storeId . ':' . $languageId . ':' . $entityQuery;
+                $emptyId = isset($existingAliases[$aliasKey]) ? (int)$existingAliases[$aliasKey]['empty_id'] : 0;
+                $hasKeyword = isset($existingAliases[$aliasKey]) && $existingAliases[$aliasKey]['keyword'];
                 if ($hasKeyword) { continue; }
+                $existingAliases[$aliasKey] = array('keyword' => true, 'empty_id' => 0);
 
                 $keyword = codecart_unique_seo_keyword($this->db, $title, $storeId, $languageId);
                 if ($emptyId > 0) {
@@ -1533,6 +1621,68 @@ class Migration {
         $this->db->query("ALTER TABLE `" . DB_PREFIX . $table . "` ADD INDEX `" . $name . "` (" . implode(',', $safe) . ")");
     }
 
+    /**
+     * An index over whole column values. A prefix index (name(191)) cannot answer LIKE '%word%' or
+     * ORDER BY from the index alone. Skipped where the engine limits key length to 767/1000 bytes.
+     */
+    private function ensureFullLengthIndex($table, $name, array $columns) {
+        if (!$this->tableExists($table) || !$columns || !preg_match('/^[a-zA-Z0-9_]+$/', $name)) {
+            return;
+        }
+
+        $table_query = $this->db->query("SELECT ENGINE, ROW_FORMAT FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $this->db->escape(DB_PREFIX . $table) . "' LIMIT 1");
+        if (!$table_query->num_rows || strtoupper((string)$table_query->row['ENGINE']) !== 'INNODB' || !in_array(strtoupper((string)$table_query->row['ROW_FORMAT']), array('DYNAMIC', 'COMPRESSED'), true)) {
+            return;
+        }
+
+        $available = array();
+        foreach ($this->db->query("SHOW COLUMNS FROM `" . DB_PREFIX . $table . "`")->rows as $row) {
+            $available[(string)$row['Field']] = (string)$row['Type'];
+        }
+
+        $key_bytes = 0;
+        foreach ($columns as $column) {
+            if (!preg_match('/^[a-zA-Z0-9_]+$/', $column) || !isset($available[$column])) {
+                return;
+            }
+            $key_bytes += preg_match('/^varchar\((\d+)\)/i', $available[$column], $match) ? (int)$match[1] * 4 : 4;
+        }
+        if ($key_bytes > 3072) {
+            return;
+        }
+
+        $indexes = array();
+        foreach ($this->db->query("SHOW INDEX FROM `" . DB_PREFIX . $table . "`")->rows as $row) {
+            $indexes[(string)$row['Key_name']][(int)$row['Seq_in_index']] = array((string)$row['Column_name'], $row['Sub_part']);
+        }
+
+        $prefix_variant = false;
+        foreach ($indexes as $key_name => $index_parts) {
+            ksort($index_parts);
+            if (array_column($index_parts, 0) !== array_values($columns)) {
+                continue;
+            }
+            if (!array_filter(array_column($index_parts, 1), static function ($sub_part) { return $sub_part !== null; })) {
+                return;
+            }
+            $prefix_variant = $prefix_variant || $key_name === $name;
+        }
+
+        if (isset($indexes[$name]) && !$prefix_variant) {
+            $name = substr($name . '_cc', 0, 64);
+            if (isset($indexes[$name])) {
+                return;
+            }
+        }
+
+        $quoted = array();
+        foreach ($columns as $column) {
+            $quoted[] = '`' . $column . '`';
+        }
+
+        $this->db->query("ALTER TABLE `" . DB_PREFIX . $table . "` " . ($prefix_variant ? "DROP INDEX `" . $name . "`, " : "") . "ADD INDEX `" . $name . "` (" . implode(',', $quoted) . ")");
+    }
+
     private function ensureUniqueIndexIfNoDuplicates($table, $name, array $columns) {
         if (!$this->tableExists($table) || !$columns) { return; }
         foreach (array_merge(array($table, $name), $columns) as $identifier) {
@@ -1750,8 +1900,8 @@ class Migration {
             }
             if ($customFieldId > 0) {
                 $this->db->query("UPDATE `" . DB_PREFIX . "custom_field` SET type='textarea', location='account', status='1' WHERE custom_field_id='" . $customFieldId . "'");
-                $this->db->query("REPLACE INTO `" . DB_PREFIX . "custom_field_description` SET custom_field_id='" . $customFieldId . "', language_id='1', name='Реквізити'");
-                $this->db->query("REPLACE INTO `" . DB_PREFIX . "custom_field_description` SET custom_field_id='" . $customFieldId . "', language_id='2', name='Company requisites'");
+                $this->db->query("INSERT INTO `" . DB_PREFIX . "custom_field_description` SET custom_field_id='" . $customFieldId . "', language_id='1', name='Реквізити' ON DUPLICATE KEY UPDATE name=VALUES(name)");
+                $this->db->query("INSERT INTO `" . DB_PREFIX . "custom_field_description` SET custom_field_id='" . $customFieldId . "', language_id='2', name='Company requisites' ON DUPLICATE KEY UPDATE name=VALUES(name)");
                 $this->db->query("INSERT INTO `" . DB_PREFIX . "custom_field_customer_group` (custom_field_id, customer_group_id, required) VALUES ('" . $customFieldId . "','" . $companyGroupId . "','0') ON DUPLICATE KEY UPDATE required=VALUES(required)");
             }
         }
@@ -1835,6 +1985,22 @@ class Migration {
         // Historical OpenCart demo data could leave no-op entries with code=0.
         // Such rows cannot resolve to a module/controller and are safe to remove.
         $this->db->query("DELETE FROM `" . DB_PREFIX . "layout_module` WHERE code='0'");
+    }
+
+    /** Optional native full-text accelerator; never alter third-party news tables. */
+    private function ensureArticleTopicIndex(): void {
+        if (!$this->tableExists('article_description')) { return; }
+        try {
+            $table=DB_PREFIX.'article_description';
+            $columns=array_column($this->db->query("SHOW COLUMNS FROM `".$table."`")->rows,'Field');
+            if (array_diff(array('name','tag','meta_keyword','meta_description','description'),$columns)) { return; }
+            $existing=$this->db->query("SHOW INDEX FROM `".$table."` WHERE Key_name='cc_relation_topic'");
+            if (!$existing->num_rows) {
+                $this->db->query("ALTER TABLE `".$table."` ADD FULLTEXT KEY `cc_relation_topic` (`name`,`tag`,`meta_keyword`,`meta_description`,`description`)");
+            }
+        } catch (\Throwable $e) {
+            if ($this->log) { $this->log->write('CodeCart RelationLayer: optional full-text index unavailable; using compatible search. '.$e->getMessage()); }
+        }
     }
 
     private function ensureRelationInfrastructure() {
@@ -2033,6 +2199,10 @@ class Migration {
             `route` varchar(255) NOT NULL,
             `args` mediumtext NOT NULL,
             `interval_seconds` int(11) NOT NULL DEFAULT '3600',
+            `schedule_mode` varchar(12) NOT NULL DEFAULT 'interval',
+            `schedule_days` tinyint unsigned NOT NULL DEFAULT '127',
+            `schedule_time` char(5) NOT NULL DEFAULT '03:00',
+            `schedule_expression` varchar(100) NOT NULL DEFAULT '',
             `status` tinyint(1) NOT NULL DEFAULT '1',
             `date_last` datetime DEFAULT NULL,
             `date_next` datetime NOT NULL,
@@ -2045,6 +2215,17 @@ class Migration {
             UNIQUE KEY `code` (`code`),
             KEY `due` (`status`,`date_next`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Additive upgrade. Existing task data, state and next run are not reset.
+        foreach (array(
+            'schedule_mode' => "varchar(12) NOT NULL DEFAULT 'interval'",
+            'schedule_days' => "tinyint unsigned NOT NULL DEFAULT '127'",
+            'schedule_time' => "char(5) NOT NULL DEFAULT '03:00'",
+            'schedule_expression' => "varchar(100) NOT NULL DEFAULT ''"
+        ) as $column => $definition) {
+            if (!$this->columnExists('codecart_scheduler', $column)) {
+                $this->db->query("ALTER TABLE `" . DB_PREFIX . "codecart_scheduler` ADD `" . $column . "` " . $definition);
+            }
+        }
 
         $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "codecart_queue` (
             `queue_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -2064,6 +2245,28 @@ class Migration {
             PRIMARY KEY (`queue_id`),
             KEY `claim` (`status`,`available_at`,`priority`,`queue_id`),
             KEY `code_status` (`code`,`status`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "codecart_scheduler_history` (
+            `history_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `scheduler_id` INT NOT NULL,
+            `task_code` VARCHAR(128) NOT NULL,
+            `source` VARCHAR(16) NOT NULL,
+            `result` VARCHAR(16) NOT NULL,
+            `duration_ms` INT UNSIGNED NOT NULL DEFAULT 0,
+            `message` VARCHAR(1000) NOT NULL DEFAULT '',
+            `date_added` DATETIME NOT NULL,
+            PRIMARY KEY (`history_id`),
+            KEY `task_recent` (`scheduler_id`,`history_id`),
+            KEY `date_added` (`date_added`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "codecart_scheduler_heartbeat` (
+            `source` VARCHAR(16) NOT NULL,
+            `date_last` DATETIME NOT NULL,
+            `last_status` VARCHAR(16) NOT NULL,
+            `processed` INT UNSIGNED NOT NULL DEFAULT 0,
+            `failed` INT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (`source`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $key = $this->db->query("SELECT setting_id, value FROM `" . DB_PREFIX . "setting` WHERE store_id = '0' AND `key` = 'codecart_scheduler_key' LIMIT 1");
@@ -2545,8 +2748,8 @@ class Migration {
             'theme_default_commerce_style' => 'standard',
             'theme_default_catalog_ajax_status' => '0',
             'theme_default_header_menu_mode' => 'horizontal',
-            'theme_default_product_card_content' => 'description',
-            'theme_default_product_card_attribute_limit' => '3',
+            'theme_default_product_card_content' => 'both',
+            'theme_default_product_card_attribute_limit' => '4',
             'theme_default_option_image_switch_status' => '0',
             'theme_default_purchase_blocks_status' => '1',
             'theme_default_datetimepicker_theme' => 'light'
@@ -2596,6 +2799,20 @@ class Migration {
         }
 
         $routes[] = 'sale/abandoned_cart';
+
+        // The root administrator must be able to open and change every screen the package ships,
+        // including routes added after the store was installed. Permissions are only ever added.
+        $controller_root = dirname(rtrim(str_replace('\\', '/', DIR_SYSTEM), '/')) . '/admin/controller/';
+        if (is_dir($controller_root)) {
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($controller_root, \FilesystemIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') { continue; }
+                $relative = substr(str_replace('\\', '/', $file->getPathname()), strlen($controller_root));
+                $route = preg_replace('/\.php$/i', '', $relative);
+                if ($route !== '' && preg_match('#^[a-z0-9_/]+$#', $route)) { $routes[] = $route; }
+            }
+        }
+
         $routes = array_values(array_unique($routes));
         $changed = false;
         foreach (array('access','modify') as $kind) {
@@ -2904,7 +3121,7 @@ class Migration {
             `date_finished` datetime DEFAULT NULL,
             `date_modified` datetime NOT NULL,
             PRIMARY KEY (`campaign_id`), KEY `status_added` (`status`,`date_added`), KEY `store_id` (`store_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "mail_campaign_queue` (
             `mail_queue_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
             `campaign_id` int(11) NOT NULL,
@@ -2919,8 +3136,23 @@ class Migration {
             `date_sent` datetime DEFAULT NULL,
             `date_modified` datetime NOT NULL,
             PRIMARY KEY (`mail_queue_id`), UNIQUE KEY `campaign_email` (`campaign_id`,`email`), UNIQUE KEY `unsubscribe_token` (`unsubscribe_token`), KEY `campaign_status` (`campaign_id`,`status`), KEY `status_added` (`status`,`date_added`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "mail_suppression` (`email` varchar(96) NOT NULL, `reason` varchar(32) NOT NULL DEFAULT 'unsubscribe', `date_added` datetime NOT NULL, PRIMARY KEY (`email`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $this->db->query("CREATE TABLE IF NOT EXISTS `" . DB_PREFIX . "mail_suppression` (`email` varchar(96) NOT NULL, `reason` varchar(32) NOT NULL DEFAULT 'unsubscribe', `date_added` datetime NOT NULL, PRIMARY KEY (`email`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
+
+    // Tables created by MySQL 8 without an explicit collation got utf8mb4_0900_ai_ci and cannot be joined with core tables (error 1267).
+    private function ensureUnicodeCollation(array $tables) {
+        foreach ($tables as $table) {
+            $query = $this->db->query("SELECT TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $this->db->escape(DB_PREFIX . $table) . "' LIMIT 1");
+            if ($query->num_rows && (string)$query->row['TABLE_COLLATION'] !== 'utf8mb4_unicode_ci') {
+                try {
+                    $this->db->query("ALTER TABLE `" . DB_PREFIX . $table . "` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+                } catch (\Throwable $e) {
+                    // Rows that collide under the target collation must be resolved manually; the rest of the upgrade proceeds.
+                    if ($this->log) { $this->log->write('CodeCart PRO DB: collation of ' . DB_PREFIX . $table . ' not converted: ' . $e->getMessage()); }
+                }
+            }
+        }
     }
 
     private function ensureStockNotifyInfrastructure() {
@@ -2943,7 +3175,7 @@ class Migration {
             UNIQUE KEY `uniq_product_email_option` (`product_id`,`store_id`,`email`,`option_hash`),
             KEY `status_product` (`status`,`product_id`),
             KEY `customer_id` (`customer_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         if (!$this->columnExists('stock_notify','option_hash')) { $this->db->query("ALTER TABLE `" . DB_PREFIX . "stock_notify` ADD `option_hash` char(64) NOT NULL DEFAULT '' AFTER `email`"); }
         if (!$this->columnExists('stock_notify','option_data')) { $this->db->query("ALTER TABLE `" . DB_PREFIX . "stock_notify` ADD `option_data` text AFTER `option_hash`"); }
         if (!$this->columnExists('stock_notify','option_label')) { $this->db->query("ALTER TABLE `" . DB_PREFIX . "stock_notify` ADD `option_label` varchar(255) NOT NULL DEFAULT '' AFTER `option_data`"); }
@@ -2960,20 +3192,23 @@ class Migration {
         $tasks = array(
             array('code' => 'core.currency.refresh', 'route' => 'cron/currency', 'interval' => 86400),
             array('code' => 'core.cart.cleanup', 'route' => 'cron/cart', 'interval' => 3600),
+            array('code' => 'core.cart.reminder', 'route' => 'cron/cart_reminder', 'interval' => 300),
+            array('code' => 'core.cart.guest_purge', 'route' => 'cron/cart_guest_purge', 'interval' => 43200),
             array('code' => 'core.health.check', 'route' => 'cron/health', 'interval' => 21600),
             array('code' => 'core.security.cleanup', 'route' => 'cron/security', 'interval' => 86400),
             array('code' => 'core.stock.notify', 'route' => 'cron/stock_notify', 'interval' => 300),
             array('code' => 'core.mail.campaign', 'route' => 'cron/mail_campaign', 'interval' => 60),
-            array('code' => 'core.queue.worker', 'route' => 'cron/queue_worker', 'interval' => 60)
+            array('code' => 'core.queue.worker', 'route' => 'cron/queue_worker', 'interval' => 60),
+            array('code' => 'core.backup.database', 'route' => 'cron/backup', 'interval' => 86400)
         );
         foreach ($tasks as $task) {
             $code = $task['code']; $route = $task['route']; $interval = (int)$task['interval'];
             $query = $this->db->query("SELECT scheduler_id FROM `" . DB_PREFIX . "codecart_scheduler` WHERE code = '" . $this->db->escape($code) . "' LIMIT 1");
             if ($query->num_rows) {
-                $this->db->query("UPDATE `" . DB_PREFIX . "codecart_scheduler` SET route = '" . $this->db->escape($route) . "', interval_seconds = '" . $interval . "', date_modified = NOW() WHERE scheduler_id = '" . (int)$query->row['scheduler_id'] . "'");
+                $this->db->query("UPDATE `" . DB_PREFIX . "codecart_scheduler` SET route = '" . $this->db->escape($route) . "', date_modified = NOW() WHERE scheduler_id = '" . (int)$query->row['scheduler_id'] . "' AND route <> '" . $this->db->escape($route) . "'");
             } else {
                 $default_status = in_array($code, array('core.stock.notify','core.mail.campaign','core.queue.worker'), true) ? 1 : 0;
-                $this->db->query("INSERT INTO `" . DB_PREFIX . "codecart_scheduler` SET code = '" . $this->db->escape($code) . "', route = '" . $this->db->escape($route) . "', args = '{}', interval_seconds = '" . $interval . "', status = '" . (int)$default_status . "', date_next = NOW(), date_added = NOW(), date_modified = NOW()");
+                $this->db->query("INSERT INTO `" . DB_PREFIX . "codecart_scheduler` SET code = '" . $this->db->escape($code) . "', route = '" . $this->db->escape($route) . "', args = '" . ($code === 'core.backup.database' ? '{\"keep\":7}' : '{}') . "', interval_seconds = '" . $interval . "', status = '" . (int)$default_status . "', date_next = NOW(), date_added = NOW(), date_modified = NOW()");
             }
         }
     }
@@ -3067,7 +3302,7 @@ class Migration {
             $description = (string)$row['description'];
             if (strpos($description, '<') === false && preg_match('/&lt;[a-z\/]/i', $description)) {
                 $decoded = html_entity_decode($description, ENT_QUOTES, 'UTF-8');
-                if (class_exists('\\CodeCart\\Core\\SafeRichHtml')) { $decoded = \CodeCart\Core\SafeRichHtml::sanitize($decoded); }
+                if (class_exists('\\CodeCart\\Core\\SafeRichHtml')) { $decoded = \CodeCart\Core\SafeRichHtml::sanitize($decoded, false); }
                 $set[] = "`description` = '" . $this->db->escape($decoded) . "'";
             }
             if ($set) {
@@ -3384,14 +3619,6 @@ class Migration {
             if (is_dir($publicBraintree) && str_replace('\\','/', $publicBraintree) !== str_replace('\\','/', $legacyBraintree)) { $this->removeDirectory($publicBraintree); }
         }
 
-        // Divido was a legacy bundled dependency and is intentionally not part of CodeCart.
-        // Remove only the old bundled SDK directory; no merchant media/settings are touched.
-        foreach (array(
-            rtrim(DIR_STORAGE, '/\\') . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'divido' . DIRECTORY_SEPARATOR . 'divido-php',
-            rtrim(DIR_SYSTEM, '/\\') . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'divido' . DIRECTORY_SEPARATOR . 'divido-php'
-        ) as $legacyDivido) {
-            if (is_dir($legacyDivido)) { $this->removeDirectory($legacyDivido); }
-        }
     }
 
     private function removeObsoleteCookiePresetPngs() {
@@ -3421,14 +3648,14 @@ class Migration {
         $singleReplacement = $root . 'catalog' . DIRECTORY_SEPARATOR . 'view' . DIRECTORY_SEPARATOR . 'javascript' . DIRECTORY_SEPARATOR . 'codecart' . DIRECTORY_SEPARATOR . 'consent' . DIRECTORY_SEPARATOR . 'cookie-shield.webp';
         if (is_file($singleLegacy) && is_file($singleReplacement)) { @unlink($singleLegacy); }
 
-        // RC91 removed two old CodeCart-only placeholders that have no runtime references.
+        // Remove unused CodeCart placeholders after upgrading.
         // They live outside image/catalog, so merchant catalog media is never touched.
         foreach (array('add_photo.png', 'no_photo.png') as $name) {
             $legacyPlaceholder = $root . 'image' . DIRECTORY_SEPARATOR . 'codecart_placeholders' . DIRECTORY_SEPARATOR . $name;
             if (is_file($legacyPlaceholder)) { @unlink($legacyPlaceholder); }
         }
 
-        // RC91 replaced two tiny admin raster UI assets with CSS/Font Awesome.
+        // Remove admin raster assets replaced by CSS/Font Awesome.
         foreach (array(
             $root . 'admin' . DIRECTORY_SEPARATOR . 'view' . DIRECTORY_SEPARATOR . 'image' . DIRECTORY_SEPARATOR . 'checkmark.png',
             $root . 'admin' . DIRECTORY_SEPARATOR . 'view' . DIRECTORY_SEPARATOR . 'image' . DIRECTORY_SEPARATOR . 'loader-search.gif'
@@ -3473,19 +3700,24 @@ class Migration {
     }
 
     private function updateDatabaseModernizationFlag() {
+        require_once __DIR__ . '/src/DatabaseModernizer.php';
         $query = $this->db->query("SELECT TABLE_NAME, ENGINE, TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND LEFT(TABLE_NAME, " . (int)strlen(DB_PREFIX) . ") = '" . $this->db->escape(DB_PREFIX) . "'");
         $required = 0;
 
         foreach ($query->rows as $row) {
             $engine = strtoupper((string)$row['ENGINE']);
             $collation = strtolower((string)$row['TABLE_COLLATION']);
-            if ($engine !== 'INNODB' || ($collation !== '' && strpos($collation, 'utf8mb4_') !== 0)) {
+            if ($engine !== 'INNODB' || \CodeCart\Core\DatabaseModernizer::requiresCollationUpgrade($collation, (string)$row['TABLE_NAME'])) {
                 $required = 1;
                 break;
             }
         }
 
-        $existing = $this->db->query("SELECT setting_id FROM `" . DB_PREFIX . "setting` WHERE store_id = '0' AND `key` = 'codecart_db_modernization_required' LIMIT 1");
+        if (!$required) {
+            $columns=$this->db->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS c WHERE c.TABLE_SCHEMA=DATABASE() AND LEFT(c.TABLE_NAME,".(int)strlen(DB_PREFIX).")='".$this->db->escape(DB_PREFIX)."' AND EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES t WHERE t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME AND t.TABLE_TYPE = 'BASE TABLE') AND ".\CodeCart\Core\DatabaseModernizer::legacyColumnCondition()." LIMIT 1");
+            $required=$columns->num_rows?1:0;
+        }
+        $existing = $this->db->query("SELECT setting_id, value FROM `" . DB_PREFIX . "setting` WHERE store_id = '0' AND `key` = 'codecart_db_modernization_required' LIMIT 1");
         if ($existing->num_rows) {
             $this->db->query("UPDATE `" . DB_PREFIX . "setting` SET code = 'codecart_core', value = '" . (int)$required . "', serialized = '0' WHERE setting_id = '" . (int)$existing->row['setting_id'] . "'");
         } else {
@@ -3493,7 +3725,7 @@ class Migration {
         }
         $this->config->set('codecart_db_modernization_required', $required);
 
-        if ($required && $this->log) {
+        if ($required && $this->log && (!$existing->num_rows || (int)$existing->row['value'] !== 1)) {
             $this->log->write('CodeCart PRO database modernization required: after a verified database backup open Admin > Core / Compatibility > Database Schema > Modernize tables, or run php cli.php db:preflight and php cli.php db:migrate --backup-confirmed.');
         }
     }
@@ -3551,6 +3783,11 @@ class Migration {
     }
 
 
+
+    private function ensureCodeCartAdminAuditEvent() {
+        if (!$this->tableExists('event')) { return; }
+        $this->ensureCoreEvent('codecart_admin_audit', 'admin/model/*/after', 'event/codecart_audit/record', 900);
+    }
 
     private function ensureCodeCartCookieConsentEvent() {
         if (!$this->tableExists('event')) { return; }

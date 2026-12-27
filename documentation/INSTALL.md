@@ -1,11 +1,11 @@
 # Installation
-[Українська](INSTALL.uk.md) · [All guides](README.md) · [Community](https://t.me/+tUZNEgY3aUk4MGIy)
+[Українська](INSTALL.uk.md) · [All guides](README.md) · [Community](https://t.me/codecartpro)
 
 **Create and verify a complete website and database backup before installing.** An existing store requires [UPDATE](UPGRADE.md); clean installation requires an empty database and web root.
 
 ## Requirements
 
-Use PHP 8.1–8.3 for broad extension compatibility and MySQL/MariaDB. Core also supports PHP 8.4/8.5; check every theme/module separately. The installer validates extensions, TLS and writable configuration/storage paths. Requirements include a MySQL driver (`mysqli` or `pdo_mysql`), GD, cURL, OpenSSL, zlib, ZIP, SimpleXML, mbstring, DOM, XMLWriter, fileinfo, JSON, hash and iconv. Resolve all blocking checks.
+Use PHP 8.2–8.3 for broad extension compatibility and MySQL/MariaDB. Core also supports PHP 8.4/8.5/8.6; check every theme/module separately. The installer validates extensions, TLS and writable configuration/storage paths. Requirements include a MySQL driver (`mysqli` or `pdo_mysql`), GD, cURL, OpenSSL, zlib, ZIP, SimpleXML, mbstring, DOM, XMLWriter, fileinfo, JSON, hash and iconv. Resolve all blocking checks.
 
 Use HTTPS in production. Apache needs the supplied `.htaccess` and enabled rewriting; nginx needs [server rules](NGINX.md). Keep persistent storage outside the web root where possible and grant PHP write access to runtime directories. Avoid blanket `777` permissions.
 
@@ -24,4 +24,4 @@ CodeCart Theme is the only theme registered and active on a clean installation. 
 
 Set up [Scheduler](SCHEDULER.md) for background tasks. Optional lost URL monitoring remains disabled until explicitly enabled.
 
-Support: [support@codecartpro.com](mailto:support@codecartpro.com) · [CodeCart PRO community](https://t.me/+tUZNEgY3aUk4MGIy)
+Support: [support@codecartpro.com](mailto:support@codecartpro.com) · [CodeCart PRO community](https://t.me/codecartpro)

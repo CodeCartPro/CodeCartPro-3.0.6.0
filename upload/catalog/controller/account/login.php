@@ -8,39 +8,43 @@ class ControllerAccountLogin extends Controller {
 	public function index() {
 		$this->load->model('account/customer');
 
-		// Login override for admin users
-		if (!empty($this->request->get['token'])) {
-			$this->customer->logout();
-			$this->cart->clear();
-
-			unset($this->session->data['order_id']);
-			unset($this->session->data['payment_address']);
-			unset($this->session->data['payment_method']);
-			unset($this->session->data['payment_methods']);
-			unset($this->session->data['shipping_address']);
-			unset($this->session->data['shipping_method']);
-			unset($this->session->data['shipping_methods']);
-			unset($this->session->data['comment']);
-			unset($this->session->data['coupon']);
-			unset($this->session->data['reward']);
-			unset($this->session->data['voucher']);
-			unset($this->session->data['vouchers']);
-
+		// One-time admin impersonation login: validate the token before clearing
+		// an existing customer's cart, session or login state. A malformed/expired
+		// link must behave exactly like a normal visit to the login page.
+		if (!empty($this->request->get['token']) && is_string($this->request->get['token'])) {
 			$customer_info = $this->model_account_customer->getCustomerByToken($this->request->get['token']);
 
-			if ($customer_info && $this->customer->login($customer_info['email'], '', true)) {
-				// Default Addresses
-				$this->load->model('account/address');
+			if ($customer_info) {
+				$this->customer->logout();
+				$this->cart->clear();
 
-				if ($this->config->get('config_tax_customer') == 'payment') {
-					$this->session->data['payment_address'] = $this->model_account_address->getAddress($this->customer->getAddressId());
+				unset($this->session->data['order_id']);
+				unset($this->session->data['payment_address']);
+				unset($this->session->data['payment_method']);
+				unset($this->session->data['payment_methods']);
+				unset($this->session->data['shipping_address']);
+				unset($this->session->data['shipping_method']);
+				unset($this->session->data['shipping_methods']);
+				unset($this->session->data['comment']);
+				unset($this->session->data['coupon']);
+				unset($this->session->data['reward']);
+				unset($this->session->data['voucher']);
+				unset($this->session->data['vouchers']);
+
+				if ($this->customer->login($customer_info['email'], '', true)) {
+					// Default Addresses
+					$this->load->model('account/address');
+
+					if ($this->config->get('config_tax_customer') == 'payment') {
+						$this->session->data['payment_address'] = $this->model_account_address->getAddress($this->customer->getAddressId());
+					}
+					if ($this->config->get('config_tax_customer') == 'shipping') {
+						$this->session->data['shipping_address'] = $this->model_account_address->getAddress($this->customer->getAddressId());
+					}
+
+					$this->response->redirect($this->url->link('account/account', '', true));
+					return;
 				}
-
-				if ($this->config->get('config_tax_customer') == 'shipping') {
-					$this->session->data['shipping_address'] = $this->model_account_address->getAddress($this->customer->getAddressId());
-				}
-
-				$this->response->redirect($this->url->link('account/account', '', true));
 			}
 		}
 
@@ -81,7 +85,7 @@ class ControllerAccountLogin extends Controller {
 			}
 
 			// Added strpos check to pass McAfee PCI compliance test (http://forum.opencart.com/viewtopic.php?f=10&t=12043&p=151494#p151295)
-			if (isset($this->request->post['redirect']) && $this->request->post['redirect'] != $this->url->link('account/logout', '', true) && (strpos($this->request->post['redirect'], $this->config->get('config_url')) === 0 || strpos($this->request->post['redirect'], $this->config->get('config_ssl')) === 0)) {
+			if (isset($this->request->post['redirect']) && $this->request->post['redirect'] != $this->url->link('account/logout', '', true) && codecart_is_safe_redirect(html_entity_decode((string)$this->request->post['redirect'], ENT_QUOTES, 'UTF-8'), array($this->config->get('config_url'), $this->config->get('config_ssl')))) {
 				$this->response->redirect(str_replace('&amp;', '&', $this->request->post['redirect']));
 			} else {
 				$this->response->redirect($this->url->link('account/account', '', true));
@@ -120,7 +124,7 @@ class ControllerAccountLogin extends Controller {
 		$data['forgotten'] = $this->url->link('account/forgotten', '', true);
 
 		// Added strpos check to pass McAfee PCI compliance test (http://forum.opencart.com/viewtopic.php?f=10&t=12043&p=151494#p151295)
-		if (isset($this->request->post['redirect']) && (strpos($this->request->post['redirect'], $this->config->get('config_url')) === 0 || strpos($this->request->post['redirect'], $this->config->get('config_ssl')) === 0)) {
+		if (isset($this->request->post['redirect']) && codecart_is_safe_redirect(html_entity_decode((string)$this->request->post['redirect'], ENT_QUOTES, 'UTF-8'), array($this->config->get('config_url'), $this->config->get('config_ssl')))) {
 			$data['redirect'] = $this->request->post['redirect'];
 		} elseif (isset($this->session->data['redirect'])) {
 			$data['redirect'] = $this->session->data['redirect'];
@@ -164,6 +168,8 @@ class ControllerAccountLogin extends Controller {
 
 
 	protected function validate() {
+		$this->request->post += array('email' => '', 'password' => '');
+
 		// Check how many login attempts have been made.
 		$login_info = $this->model_account_customer->getLoginAttempts($this->request->post['email']);
 

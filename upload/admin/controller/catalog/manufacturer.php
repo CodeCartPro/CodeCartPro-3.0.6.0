@@ -257,6 +257,11 @@ class ControllerCatalogManufacturer extends Controller {
 		$data['column_left'] = $this->load->controller('common/column_left');
 		$data['footer'] = $this->load->controller('common/footer');
 
+		$this->load->language('catalog/quality');
+		$data['quality_endpoint'] = str_replace('&amp;', '&', $this->url->link('catalog/manufacturer/quality', 'user_token=' . $this->session->data['user_token'], true));
+		$data['quality_toggle'] = $this->language->get('quality_toggle');
+		$data['quality_count_label'] = $this->language->get('quality_count');
+
 		$this->response->setOutput($this->load->view('catalog/manufacturer_list', $data));
 	}
 
@@ -334,8 +339,6 @@ class ControllerCatalogManufacturer extends Controller {
 
 		$data['user_token'] = $this->session->data['user_token'];
 		
-		$this->load->model('localisation/language');
-		$data['languages'] = $this->model_localisation_language->getLanguages();
 		if (isset($this->request->post['manufacturer_description'])) {
 			$data['manufacturer_description'] = $this->request->post['manufacturer_description'];
 		} elseif (isset($this->request->get['manufacturer_id'])) {
@@ -443,8 +446,10 @@ class ControllerCatalogManufacturer extends Controller {
 			
 		$this->load->model('catalog/product');
 		
+		$related_info_rows = $this->model_catalog_product->getProductsByIds((array)$products);
+
 		foreach ($products as $product_id) {
-			$related_info = $this->model_catalog_product->getProduct($product_id);
+			$related_info = isset($related_info_rows[(int)$product_id]) ? $related_info_rows[(int)$product_id] : array();
 			
 			if ($related_info) {
 				$data['product_related'][] = array(
@@ -466,8 +471,10 @@ class ControllerCatalogManufacturer extends Controller {
 			
 		$this->load->model('blog/article');
 		
+		$related_info_rows = $this->model_blog_article->getArticlesByIds((array)$articles);
+
 		foreach ($articles as $article_id) {
-			$related_info = $this->model_blog_article->getArticle($article_id);
+			$related_info = isset($related_info_rows[(int)$article_id]) ? $related_info_rows[(int)$article_id] : array();
 			
 			if ($related_info) {
 				$data['article_related'][] = array(
@@ -588,4 +595,10 @@ class ControllerCatalogManufacturer extends Controller {
 		$this->response->addHeader('Content-Type: application/json');
 		$this->response->setOutput(json_encode($json));
 	}
+	/** Read-only, bounded completeness details for currently visible catalog rows. */
+	public function quality() {
+		require_once(DIR_SYSTEM . 'library/codecart/src/CatalogQuality.php');
+		\CodeCart\Core\CatalogQuality::respond($this->registry, 'manufacturer');
+	}
+
 }

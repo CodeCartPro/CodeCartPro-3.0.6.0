@@ -1,14 +1,21 @@
 {{ header }}{{ column_left }}
-<div id="content">
+<div id="content" class="ccp-main-ui-product-list">
+<link rel="stylesheet" href="view/stylesheet/codecart-catalog-quality.css?v=3.0.6.1.15" />
+<script src="view/javascript/codecart/catalog-quality.js?v=3.0.6.1.14" defer></script>
+  <link rel="stylesheet" href="view/stylesheet/codecart_product_list.css?v=3.0.6.16" />
   <div class="page-header">
     <div class="container-fluid">
       <div class="pull-right">
         <button type="button" data-toggle="tooltip" title="{{ button_filter }}" onclick="$('#filter-product').toggleClass('hidden-sm hidden-xs');" class="btn btn-default hidden-md hidden-lg"><i class="fa fa-filter"></i></button>
+        <button type="submit" form="form-product" formaction="{{ variants_url }}" name="variant_action" value="prefill" class="btn btn-default" title="{{ button_variants|e('html_attr') }}"><i class="fa fa-object-group"></i> <span class="hidden-xs">{{ button_variants }}</span></button>
         <a href="{{ add }}" data-toggle="tooltip" title="{{ button_add }}" class="btn btn-primary"><i class="fa fa-plus"></i></a>
         <button type="submit" form="form-product" formaction="{{ copy }}" data-toggle="tooltip" title="{{ button_copy }}" class="btn btn-default"><i class="fa fa-copy"></i></button>
         {% if codecart_relation_status %}<button type="submit" form="form-product" formaction="{{ relation_queue_selected }}" data-toggle="tooltip" title="{{ button_relation_selected }}" class="btn btn-default"><i class="fa fa-random"></i></button>{% endif %}
         <button type="submit" form="form-product" formaction="{{ enabled }}" data-toggle="tooltip" title="{{ button_enable }}" class="btn btn-default"><i class="fa fa-play"></i></button>
 		<button type="submit" form="form-product" formaction="{{ disabled }}" data-toggle="tooltip" title="{{ button_disable }}" class="btn btn-default"><i class="fa fa-pause"></i></button>
+		<button type="button" data-toggle="modal" data-target="#modal-bulk-edit" title="{{ button_bulk_edit }}" aria-label="{{ button_bulk_edit }}" class="btn btn-default"><i class="fa fa-sliders"></i></button>
+		<button type="button" data-toggle="modal" data-target="#modal-bulk-category" title="{{ button_bulk_category }}" aria-label="{{ button_bulk_category }}" class="btn btn-default"><i class="fa fa-sitemap"></i></button>
+		{% if bulk_undo_available %}<a href="{{ bulk_undo }}" title="{{ button_bulk_undo }}" aria-label="{{ button_bulk_undo }}" class="btn btn-default" onclick="return confirm('{{ text_bulk_undo_confirm|escape('js') }}');"><i class="fa fa-undo"></i></a>{% endif %}
 		<button type="button" form="form-product" formaction="{{ delete }}" data-toggle="tooltip" title="{{ button_delete }}" class="btn btn-danger" onclick="confirm('{{ text_confirm }}') ? $('#form-product').submit() : false;"><i class="fa fa-trash-o"></i></button>
       </div>
       <h1>{{ heading_title }}</h1>
@@ -46,6 +53,13 @@
 			</div>
 			</div>
             <div class="form-group">
+              <label class="control-label" for="input-sku">{{ entry_sku }}</label>
+              <div class="input-group">
+                <input type="text" name="filter_sku" value="{{ filter_sku }}" placeholder="{{ entry_sku }}" id="input-sku" class="form-control" autocomplete="off" />
+                <div class="input-group-btn"><button type="button" id="button-clear-input-sku" class="btn btn-default" data-toggle="tooltip" title="{{ button_clear }}"><i class="fa fa-times"></i></button></div>
+              </div>
+            </div>
+            <div class="form-group">
               <label class="control-label" for="input-model">{{ entry_model }}</label>
 			  <div class="input-group">
               <input type="text" name="filter_model" value="{{ filter_model }}" placeholder="{{ entry_model }}" id="input-model" class="form-control" />
@@ -55,7 +69,7 @@
 				</div>
 				</div>
 			<div class="form-group">
-                 <label class="control-label" for="input-category-name">{{ entry_category }}</label> <label class="control-label pull-right" for="input-sub-category">{{ entry_sub_category }} <input type="checkbox" class="checkbox-inline" name="filter_sub_category" id="input-sub-category" class="form-control"{{ filter_sub_category}}    {% if filter_sub_category %} checked="checked" {% endif %} /></label>
+                 <label class="control-label" for="input-category-name">{{ entry_category }}</label> <label class="control-label pull-right" for="input-sub-category">{{ entry_sub_category }} <input type="checkbox" class="checkbox-inline" name="filter_sub_category" id="input-sub-category"  {% if filter_sub_category %} checked="checked" {% endif %} /></label>
                 <div class="clearfix"></div>
 				<div class="input-group">
                   <input type="text" name="filter_category_name" value="{{ filter_category_name }}" placeholder="{{ entry_category }}" id="input-category-name" class="form-control" />
@@ -67,7 +81,7 @@
               </div>
 			  
 			<div class="form-group">
-              <label class="control-label" for="input-manufacturer-name">{{ entry_manufacturer }}</label>
+              <label class="control-label" for="input-manufacturer">{{ entry_manufacturer }}</label>
 			  <div class="input-group">
 				<input type="text" name="filter_manufacturer_name" value="{{ filter_manufacturer_name }}" placeholder="{{ entry_manufacturer }}" id="input-manufacturer" class="form-control" />
 				
@@ -126,7 +140,7 @@
                 <div class="row">
                   <div class="col-sm-6">
                     <div class="input-group">
-                      <input type="text" name="filter_price_min" value="{{ filter_price_min }}" placeholder="{{ entry_min }}" id="input-price-min" class="form-control" />
+                      <input type="text" name="filter_price_min" value="{{ filter_price_min }}" placeholder="{{ entry_min }}" aria-label="{{ entry_price }}: {{ entry_min }}" id="input-price-min" class="form-control" />
                       <div class="input-group-btn">
                         <button type="button" id="button-clear-input-price-min" class="btn btn-default" data-toggle="tooltip" title="{{ button_clear }}"><i class="fa fa-times"></i></button>
                       </div>
@@ -134,7 +148,7 @@
                   </div>
                   <div class="col-sm-6 pull-right">
                     <div class="input-group">
-                      <input type="text" name="filter_price_max" value="{{ filter_price_max }}" placeholder="{{ entry_max }}" id="input-price-max" class="form-control" />
+                      <input type="text" name="filter_price_max" value="{{ filter_price_max }}" placeholder="{{ entry_max }}" aria-label="{{ entry_price }}: {{ entry_max }}" id="input-price-max" class="form-control" />
                       <div class="input-group-btn">
                         <button type="button" id="button-clear-input-price-max" class="btn btn-default" data-toggle="tooltip" title="{{ button_clear }}"><i class="fa fa-times"></i></button>
                       </div>
@@ -147,7 +161,7 @@
                 <div class="row">
                   <div class="col-sm-6">
                     <div class="input-group">
-                      <input type="text" name="filter_quantity_min" value="{{ filter_quantity_min }}" placeholder="{{ entry_min }}" id="input-quantity-min" class="form-control" />
+                      <input type="text" name="filter_quantity_min" value="{{ filter_quantity_min }}" placeholder="{{ entry_min }}" aria-label="{{ entry_quantity }}: {{ entry_min }}" id="input-quantity-min" class="form-control" />
                       <div class="input-group-btn">
                         <button type="button" id="button-clear-input-quantity-min" class="btn btn-default" data-toggle="tooltip" title="{{ button_clear }}"><i class="fa fa-times"></i></button>
                       </div>
@@ -155,7 +169,7 @@
                   </div>
                   <div class="col-sm-6 pull-right">
                     <div class="input-group">
-                      <input type="text" name="filter_quantity_max" value="{{ filter_quantity_max }}" placeholder="{{ entry_max }}" id="input-quantity-max" class="form-control" />
+                      <input type="text" name="filter_quantity_max" value="{{ filter_quantity_max }}" placeholder="{{ entry_max }}" aria-label="{{ entry_quantity }}: {{ entry_max }}" id="input-quantity-max" class="form-control" />
                       <div class="input-group-btn">
                         <button type="button" id="button-clear-input-quantity-max" class="btn btn-default" data-toggle="tooltip" title="{{ button_clear }}"><i class="fa fa-times"></i></button>
                       </div>
@@ -264,21 +278,34 @@
         </div>
       </div>
       <div class="col-md-9 col-md-pull-3 col-sm-12">
-        <div class="panel panel-default">
+        <div class="panel panel-default" id="ccp-product-list">
           <div class="panel-heading">
-            <h3 class="panel-title"><i class="fa fa-list"></i> {{ text_list }}</h3>
+        <h3 class="panel-title"><i class="fa fa-list"></i> {{ text_list }}</h3>
           </div>
           <div class="panel-body">
-            <div class="row product-pagination-top">
-              <div class="col-sm-6 text-left">{{ pagination }}</div>
-              <div class="col-sm-6 text-right">{{ results }}</div>
+            {% if filter_stats %}
+            <p><span class="label label-primary"><i class="fa fa-filter" aria-hidden="true"></i> {{ filter_stats_label|e }}</span>
+              <a href="{{ all_products_href }}" class="btn btn-default btn-xs" id="button-clear-stats-filter"><i class="fa fa-times" aria-hidden="true"></i> {{ text_all_products }}</a>
+            </p>
+            {% endif %}
+            <div class="product-pagination-top">
+              <div class="product-pagination-pages text-left">{{ pagination }}</div>
+              <div class="product-pagination-summary text-right">{{ results }}
+                <label for="input-product-limit" class="ccp-products-limit-label">{{ text_products_per_page }}
+                  <select id="input-product-limit" name="limit" class="form-control input-sm" aria-label="{{ text_products_per_page }}">
+                    {% for page_limit in product_limit_options %}
+                    <option value="{{ page_limit }}"{% if page_limit == product_limit %} selected="selected"{% endif %}>{{ page_limit }}</option>
+                    {% endfor %}
+                  </select>
+                </label>
+              </div>
             </div>
             <form action="{{ delete }}" method="post" enctype="multipart/form-data" id="form-product">
               <div class="table-responsive">
-                <table class="table table-bordered table-hover">
+                <table class="table table-bordered table-hover cc-quality-table" data-quality-url="{{ quality_endpoint }}" data-quality-count="{{ quality_count_label }}">
                   <thead>
                     <tr>
-                      <td style="width: 1px;" class="text-center"><input type="checkbox" onclick="$('input[name*=\'selected\']').prop('checked', this.checked);" /></td>
+                      <td style="width: 1px;" class="text-center"><input type="checkbox" aria-label="{{ text_select_all }}" onclick="$('input[name*=\'selected\']').prop('checked', this.checked);" /></td>
                       <td class="text-center">{{ column_image }}</td>
                       <td class="text-left">{% if sort == 'pd.name' %} <a href="{{ sort_name }}" class="{{ order|lower }}">{{ column_name }}</a> {% else %} <a href="{{ sort_name }}">{{ column_name }}</a> {% endif %}</td>
                       <td class="text-left">{% if sort == 'p.model' %} <a href="{{ sort_model }}" class="{{ order|lower }}">{{ column_model }}</a> {% else %} <a href="{{ sort_model }}">{{ column_model }}</a> {% endif %}</td>
@@ -295,24 +322,25 @@
                   {% for product in products %}
                   <tr>
                     <td class="text-center">{% if product.product_id in selected %}
-                      <input type="checkbox" name="selected[]" value="{{ product.product_id }}" checked="checked" />
+                      <input type="checkbox" name="selected[]" value="{{ product.product_id }}" aria-label="{{ product.name }}" checked="checked" />
                       {% else %}
-                      <input type="checkbox" name="selected[]" value="{{ product.product_id }}" />
+                      <input type="checkbox" name="selected[]" value="{{ product.product_id }}" aria-label="{{ product.name }}" />
                       {% endif %}</td>
                     <td class="text-center">{% if product.image %} <img src="{{ product.image }}" alt="{{ product.name }}" class="img-thumbnail" /> {% else %} <span class="img-thumbnail list"><i class="fa fa-camera fa-2x"></i></span> {% endif %}</td>
-                    <td class="text-left">{{ product.name }}</td>
-                    <td class="text-left">{{ product.model }}</td>
+                    <td class="text-left ccp-product-name-cell ccp-table-ellipsis-cell"><div class="ccp-product-name-layout"><span class="ccp-product-name ccp-table-ellipsis" title="{{ product.name|striptags|e('html_attr') }}">{{ product.name }}</span> <span class="cc-quality" data-quality-id="{{ product.product_id }}"><span class="cc-quality-score">···</span><span class="cc-quality-count" hidden></span></span></div></td>
+                    <td class="text-left ccp-product-model-cell ccp-table-ellipsis-cell"><span class="ccp-product-model ccp-table-ellipsis" title="{{ product.model|striptags|e('html_attr') }}">{{ product.model }}</span></td>
                     <td class="text-right">{% if product.special %} <span style="text-decoration: line-through;">{{ product.price }}</span><br/>
                       <div class="text-danger">{{ product.special }}</div>
                       {% else %}
                       {{ product.price }}
                       {% endif %}</td>
-                    <td class="text-right">{% if product.quantity <= 0 %} <span class="label label-warning">{{ product.quantity }}</span>{% if product.stock_notify_count %}<br><span class="label label-info" title="{{ text_stock_notify_waiting }}"><i class="fa fa-bell"></i> {{ product.stock_notify_count }}</span>{% endif %} {% elseif product.quantity <= 5 %} <span class="label label-danger">{{ product.quantity }}</span> {% else %} <span class="label label-success">{{ product.quantity }}</span> {% endif %}</td>
-                    <td class="text-left">{{ product.status }}</td>
-					<td class="text-left">{{ product.noindex }}</td>
+                    <td class="text-right ccp-qpf-quantity-cell" data-quantity="{{ product.quantity }}"><span class="ccp-qpf-quantity-value">{% if product.quantity <= 0 %}<span class="label label-warning">{{ product.quantity }}</span>{% elseif product.quantity <= 5 %}<span class="label label-danger">{{ product.quantity }}</span>{% else %}<span class="label label-success">{{ product.quantity }}</span>{% endif %}</span>{% if product.stock_notify_count %}<br><span class="label label-info" title="{{ text_stock_notify_waiting }}"><i class="fa fa-bell"></i> {{ product.stock_notify_count }}</span>{% endif %}</td>
+                    <td class="text-center ccp-qpf-switch-cell">{% if quick_price_edit_enabled %}<button type="button" class="ccp-qpf-toggle{% if product.status_value %} is-on{% endif %}" role="switch" data-field="status" data-label="{{ column_status }}" data-value="{{ product.status_value }}" aria-checked="{{ product.status_value ? 'true' : 'false' }}" aria-label="{{ column_status }}: {{ product.status_value ? text_quick_on : text_quick_off }}" title="{{ text_quick_status_tooltip }}"><span class="ccp-qpf-toggle-track" aria-hidden="true"><span class="ccp-qpf-toggle-knob"></span></span></button>{% else %}{{ product.status }}{% endif %}</td>
+					<td class="text-center ccp-qpf-switch-cell">{% if quick_price_edit_enabled %}<button type="button" class="ccp-qpf-toggle{% if product.noindex_value %} is-on{% endif %}" role="switch" data-field="noindex" data-label="{{ column_noindex }}" data-value="{{ product.noindex_value }}" aria-checked="{{ product.noindex_value ? 'true' : 'false' }}" aria-label="{{ column_noindex }}: {{ product.noindex_value ? text_quick_on : text_quick_off }}" title="{{ text_quick_index_tooltip }}"><span class="ccp-qpf-toggle-track" aria-hidden="true"><span class="ccp-qpf-toggle-knob"></span></span></button>{% else %}{{ product.noindex }}{% endif %}</td>
                     <td class="text-right">
-						<a target="_blank" href="{{ product.href_shop }}" data-toggle="tooltip" title="{{ button_shop }}" class="btn btn-success"><i class="fa fa-eye"></i></a>
-						<a href="{{ product.edit }}" data-toggle="tooltip" title="{{ button_edit }}" class="btn btn-primary"><i class="fa fa-pencil"></i></a>
+						<a target="_blank" href="{{ product.href_shop }}" data-toggle="tooltip" title="{{ button_shop }}" class="btn btn-success ccp-icon-action"><i class="fa fa-eye"></i></a>
+						{% if copy_and_edit %}<button type="submit" form="form-product-copy-row" name="copy_product_id" value="{{ product.product_id }}" data-toggle="tooltip" title="{{ button_copy_and_edit }}" aria-label="{{ button_copy_and_edit }}" class="btn btn-default ccp-icon-action"><i class="fa fa-copy" aria-hidden="true"></i></button>{% endif %}
+						<a href="{{ product.edit }}" data-toggle="tooltip" title="{{ button_edit }}" class="btn btn-primary ccp-icon-action"><i class="fa fa-pencil"></i></a>
 					</td>
                   </tr>
                   {% endfor %}
@@ -326,6 +354,7 @@
                 </table>
               </div>
             </form>
+            {% if copy_and_edit %}<form id="form-product-copy-row" action="{{ copy_and_edit }}" method="post"></form>{% endif %}
             <div class="row">
               <div class="col-sm-6 text-left">{{ pagination }}</div>
               <div class="col-sm-6 text-right">{{ results }}</div>
@@ -336,6 +365,67 @@
     </div>
   </div>
   <script type="text/javascript"><!--
+// Preserve original Twig cell markup for third-party OCMOD insertions (photo/price plugins).
+$(function() {
+  var $table = $('#ccp-product-list table.table').first();
+  var $head = $table.find('thead tr:first > td');
+  if (!$head.length) { return; }
+
+  // Locate sorted fields by links instead of fixed numeric positions.
+  // Other installed modules can insert additional columns (for example Фото).
+  function markSort(sortValue, columnClass, cellClass, textClass) {
+    var $header = $head.filter(function() {
+      return $(this).find('a[href]').filter(function() {
+        var href = $(this).attr('href') || '';
+        return href.indexOf('sort=' + sortValue) !== -1;
+      }).length > 0;
+    }).first();
+    if (!$header.length) { return; }
+    $header.addClass(columnClass);
+    var index = $header.index();
+    $table.find('tbody tr').each(function() {
+      var $cells = $(this).children('td');
+      // Do not assign positional classes to rows modified asymmetrically by OCMOD.
+      if ($cells.length !== $head.length || $cells.filter('[colspan]').length) { return; }
+      var $cell = $cells.eq(index);
+      if (!$cell.length) { return; }
+      if (cellClass) { $cell.addClass(cellClass); }
+      if (textClass && !$cell.children().length && $.trim($cell.text())) {
+        var fullText = $.trim($cell.text());
+        $cell.wrapInner('<span class="' + textClass + '"></span>');
+        $cell.children('span.' + textClass).attr('title', fullText);
+      }
+    });
+  }
+
+  $head.first().addClass('ccp-col-select');
+  $head.eq(1).addClass('ccp-col-image');
+  $head.last().addClass('ccp-col-action');
+  $table.find('tbody tr').each(function() {
+    var $cells = $(this).children('td');
+    if ($cells.length && !$cells.last().is('[colspan]') && $cells.last().children('.btn').length) {
+      $cells.last().addClass('ccp-col-action');
+    }
+  });
+  $head.filter(function() {
+    return $(this).find('.ccimp-photo-quality-refresh').length > 0;
+  }).addClass('ccp-col-photo');
+
+  markSort('pd.name', 'ccp-col-name', 'ccp-product-name-cell', 'ccp-product-name');
+  markSort('p.model', 'ccp-col-model', 'ccp-product-model-cell', 'ccp-product-model');
+  markSort('p.price', 'ccp-col-price', 'ccp-col-price');
+  markSort('p.quantity', 'ccp-col-quantity', 'ccp-col-quantity');
+  markSort('p.status', 'ccp-col-status', 'ccp-col-status');
+  markSort('p.noindex', 'ccp-col-index', 'ccp-col-index');
+});
+$('#input-product-limit').on('change', function() {
+	var allowed = ['20', '30', '50', '100'];
+	if (allowed.indexOf(this.value) === -1) { return; }
+	var url = new URL(window.location.href);
+	url.searchParams.set('limit', this.value);
+	url.searchParams.delete('page');
+	window.location.assign(url.toString());
+});
 $('#button-filter').on('click', function() {
 	var url = '';
 
@@ -344,6 +434,9 @@ $('#button-filter').on('click', function() {
 	if (filter_name) {
 		url += '&filter_name=' + encodeURIComponent(filter_name);
 	}
+
+	var filter_sku = $('input[name=\'filter_sku\']').val();
+	if (filter_sku) { url += '&filter_sku=' + encodeURIComponent(filter_sku); }
 
 	var filter_model = $('input[name=\'filter_model\']').val();
 
@@ -409,13 +502,29 @@ $('#button-filter').on('click', function() {
 	var filter_seo_url = $('input[name=\'filter_seo_url\']').val();
 	if (filter_seo_url) { url += '&filter_seo_url=' + encodeURIComponent(filter_seo_url); }
 
+	var currentParams = new URLSearchParams(window.location.search);
+	var statsFilter = currentParams.get('filter_stats');
+	if (statsFilter) { url += '&filter_stats=' + encodeURIComponent(statsFilter); }
+	var currentSort = currentParams.get('sort');
+	var currentOrder = currentParams.get('order');
+	if (currentSort) { url += '&sort=' + encodeURIComponent(currentSort); }
+	if (currentOrder) { url += '&order=' + encodeURIComponent(currentOrder); }
+	url += '&limit=' + encodeURIComponent($('#input-product-limit').val());
 	location = 'index.php?route=catalog/product&user_token={{ user_token }}' + url;
 });
 $('#button-clear-filter').on('click', function() {
-	location = 'index.php?route=catalog/product&user_token={{ user_token }}';
+	var params = new URLSearchParams(window.location.search);
+	var sort = params.get('sort');
+	var order = params.get('order');
+	var url = 'index.php?route=catalog/product&user_token={{ user_token }}&limit=' + encodeURIComponent($('#input-product-limit').val());
+	if (sort) { url += '&sort=' + encodeURIComponent(sort); }
+	if (order) { url += '&order=' + encodeURIComponent(order); }
+	location = url;
 });
 //--></script> 
   <script type="text/javascript"><!--
+$('#filter-product').on('mouseenter', 'input[type="text"]', function() { this.title = this.value || ''; });
+$('#filter-product').on('mouseenter', '.dropdown-menu > li > a', function() { this.title = $.trim($(this).text()); });
 // IE and Edge fix!
 $('button[form=\'form-product\']').on('click', function(e) {
 	$('#form-product').attr('action', $(this).attr('formaction'));
@@ -445,6 +554,31 @@ $('#button-clear-input-name').on('click',function(){
 	$('#button-filter').trigger('click');
 });
 
+$('input[name=\'filter_sku\']').autocomplete({
+  'source': function(request, response) {
+    request = $.trim(String(request || ''));
+    if (request.length < 2) { response([]); return; }
+    $.ajax({
+      url: 'index.php?route=catalog/product/skuAutocomplete&user_token={{ user_token }}&filter_sku=' + encodeURIComponent(request),
+      dataType: 'json',
+      success: function(json) {
+        var used = {};
+        response($.map(json || [], function(item) {
+          var sku = $.trim(String(item.sku || ''));
+          if (!sku || used[sku.toLowerCase()]) { return null; }
+          used[sku.toLowerCase()] = true;
+          return { label: $('<div>').text(sku).html(), value: item.product_id, sku: sku };
+        }));
+      },
+      error: function() { response([]); }
+    });
+  },
+  'select': function(item) { $('input[name=\'filter_sku\']').val(item.sku); }
+});
+$('#button-clear-input-sku').on('click', function() {
+  $('input[name=\'filter_sku\']').val('');
+  $('#button-filter').trigger('click');
+});
 $('input[name=\'filter_model\']').autocomplete({
 	'source': function(request, response) {
 		$.ajax({
@@ -537,6 +671,14 @@ $('#button-clear-input-manufacturer').on('click',function(){
 	$('input[name=\'filter_manufacturer_id\']').val('');
 	$('#button-filter').trigger('click');
 });
+// A typed value is not a selected entity. Clear the old ID immediately.
+$.each({filter_category_name:'filter_category', filter_manufacturer_name:'filter_manufacturer_id',
+    filter_attribute_name:'filter_attribute_id', filter_option_name:'filter_option_id',
+    filter_download_name:'filter_download_id'}, function(name, id) {
+    $('input[name="' + name + '"]').on('input.ccpFilterId', function() {
+        $('input[name="' + id + '"]').val('');
+    });
+});
 // Attribute
 $('input[name=\'filter_attribute_name\']').autocomplete({
 	'source': function(request, response) {
@@ -548,7 +690,6 @@ $('input[name=\'filter_attribute_name\']').autocomplete({
 	},
 	'select': function(item) { $('input[name=\'filter_attribute_name\']').val(item['label']); $('input[name=\'filter_attribute_id\']').val(item['value']); }
 });
-$('input[name=\'filter_attribute_name\']').on('input', function(){ if (!this.value) $('input[name=\'filter_attribute_id\']').val(''); });
 $('#button-clear-filter-attribute').on('click', function(){ $('input[name=\'filter_attribute_name\'], input[name=\'filter_attribute_id\']').val(''); $('#button-filter').trigger('click'); });
 
 // Option
@@ -562,7 +703,6 @@ $('input[name=\'filter_option_name\']').autocomplete({
 	},
 	'select': function(item) { $('input[name=\'filter_option_name\']').val(item['label']); $('input[name=\'filter_option_id\']').val(item['value']); }
 });
-$('input[name=\'filter_option_name\']').on('input', function(){ if (!this.value) $('input[name=\'filter_option_id\']').val(''); });
 $('#button-clear-filter-option').on('click', function(){ $('input[name=\'filter_option_name\'], input[name=\'filter_option_id\']').val(''); $('#button-filter').trigger('click'); });
 
 // Download
@@ -576,7 +716,6 @@ $('input[name=\'filter_download_name\']').autocomplete({
 	},
 	'select': function(item) { $('input[name=\'filter_download_name\']').val(item['label']); $('input[name=\'filter_download_id\']').val(item['value']); }
 });
-$('input[name=\'filter_download_name\']').on('input', function(){ if (!this.value) $('input[name=\'filter_download_id\']').val(''); });
 $('#button-clear-filter-download').on('click', function(){ $('input[name=\'filter_download_name\'], input[name=\'filter_download_id\']').val(''); $('#button-filter').trigger('click'); });
 
 // SEO URL
@@ -608,11 +747,115 @@ $('#button-clear-input-quantity-max').on('click',function(){
 	$('input[name=\'filter_quantity_max\']').val('');
 	$('#button-filter').trigger('click');
 });
-$('input[name=\'filter_name\'], input[name=\'filter_model\'], input[name=\'filter_category_name\'], input[name=\'filter_manufacturer_name\'], input[name=\'filter_attribute_name\'], input[name=\'filter_option_name\'], input[name=\'filter_download_name\'], input[name=\'filter_seo_url\'], input[name=\'filter_price_min\'], input[name=\'filter_price_max\'], input[name=\'filter_quantity_min\'], input[name=\'filter_quantity_max\']').keypress(function (e) {
+$('input[name=\'filter_name\'], input[name=\'filter_sku\'], input[name=\'filter_model\'], input[name=\'filter_category_name\'], input[name=\'filter_manufacturer_name\'], input[name=\'filter_attribute_name\'], input[name=\'filter_option_name\'], input[name=\'filter_download_name\'], input[name=\'filter_seo_url\'], input[name=\'filter_price_min\'], input[name=\'filter_price_max\'], input[name=\'filter_quantity_min\'], input[name=\'filter_quantity_max\']').keypress(function (e) {
 	if (e.which == 13) {
 		$('#button-filter').trigger('click');
 		return false;
 	}
 });
 //--></script></div>
+{% if quick_price_edit_enabled %}
+<div id="ccp-quick-price-config" hidden="hidden"
+  data-url="index.php?route=catalog/product/quickProductField&amp;user_token={{ user_token }}"
+  data-edit="{{ button_quick_price_edit }}"
+  data-save="{{ button_quick_price_save }}"
+  data-cancel="{{ button_quick_price_cancel }}"
+  data-saved="{{ text_quick_price_saved }}"
+  data-load-error="{{ error_quick_price_load }}"
+  data-save-error="{{ error_quick_price_save }}"
+  data-invalid="{{ error_quick_price_value }}"
+  data-quantity="{{ text_quick_quantity_edit }}"
+  data-on="{{ text_quick_on }}"
+  data-off="{{ text_quick_off }}"
+  data-quantity-invalid="{{ error_quick_quantity_value }}"
+  data-conflict="{{ error_quick_field_conflict }}"></div>
+<script src="view/javascript/codecart-quick-price-edit.js?v=3.0.6.10" type="text/javascript"></script>
+{% endif %}
+<div class="modal fade" id="modal-bulk-edit" tabindex="-1" role="dialog" aria-labelledby="modal-bulk-edit-title">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal" aria-label="{{ button_cancel }}"><span aria-hidden="true">&times;</span></button>
+        <h4 class="modal-title" id="modal-bulk-edit-title">{{ button_bulk_edit }}</h4>
+      </div>
+      <div class="modal-body">
+        <p class="help-block">{{ text_bulk_help }}</p>
+        <div class="form-group">
+          <label for="bulk-price-mode">{{ column_price }}</label>
+          <div class="row">
+            <div class="col-xs-6"><select id="bulk-price-mode" name="bulk_price_mode" form="form-product" class="form-control">
+              <option value="">{{ text_bulk_no_change }}</option>
+              <option value="set">{{ text_bulk_set }}</option>
+              <option value="percent">{{ text_bulk_percent }}</option>
+              <option value="amount">{{ text_bulk_amount }}</option>
+            </select></div>
+            <div class="col-xs-6"><input type="text" name="bulk_price" form="form-product" value="" class="form-control" inputmode="decimal" aria-label="{{ column_price }}" /></div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="bulk-quantity-mode">{{ column_quantity }}</label>
+          <div class="row">
+            <div class="col-xs-6"><select id="bulk-quantity-mode" name="bulk_quantity_mode" form="form-product" class="form-control">
+              <option value="">{{ text_bulk_no_change }}</option>
+              <option value="set">{{ text_bulk_set }}</option>
+              <option value="add">{{ text_bulk_add }}</option>
+            </select></div>
+            <div class="col-xs-6"><input type="text" name="bulk_quantity" form="form-product" value="" class="form-control" inputmode="numeric" aria-label="{{ column_quantity }}" /></div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="bulk-manufacturer">{{ text_bulk_manufacturer }}</label>
+          <select id="bulk-manufacturer" name="bulk_manufacturer_id" form="form-product" class="form-control">
+            <option value="">{{ text_bulk_no_change }}</option>
+            <option value="0">{{ text_bulk_no_manufacturer }}</option>
+            {% for manufacturer in bulk_manufacturers %}<option value="{{ manufacturer.manufacturer_id }}">{{ manufacturer.name }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default" data-dismiss="modal">{{ button_cancel }}</button>
+        <button type="submit" form="form-product" formaction="{{ bulk_edit }}" class="btn btn-primary" onclick="return confirm('{{ text_bulk_confirm|escape('js') }}');"><i class="fa fa-check"></i> {{ button_bulk_apply }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="modal-bulk-category" tabindex="-1" role="dialog" aria-labelledby="modal-bulk-category-title">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal" aria-label="{{ button_cancel }}"><span aria-hidden="true">&times;</span></button>
+        <h4 class="modal-title" id="modal-bulk-category-title">{{ button_bulk_category }}</h4>
+      </div>
+      <div class="modal-body">
+        <p class="help-block">{{ text_bulk_category_help }}</p>
+        <div class="form-group">
+          <label for="bulk-category-filter">{{ text_bulk_category }}</label>
+          <input type="text" id="bulk-category-filter" class="form-control" autocomplete="off" placeholder="{{ text_bulk_category_filter }}" style="margin-bottom:6px" />
+          <select id="bulk-category" name="bulk_category_id" form="form-product" class="form-control" size="8">
+            {% for category in bulk_categories %}<option value="{{ category.category_id }}">{{ category.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="radio"><label><input type="radio" name="bulk_category_mode" form="form-product" value="add" checked="checked" /> {{ text_bulk_category_add }}</label></div>
+        <div class="radio"><label><input type="radio" name="bulk_category_mode" form="form-product" value="move" /> {{ text_bulk_category_move }}</label></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default" data-dismiss="modal">{{ button_cancel }}</button>
+        <button type="submit" form="form-product" formaction="{{ bulk_edit }}" id="button-bulk-category-apply" class="btn btn-primary"><i class="fa fa-check"></i> {{ button_bulk_apply }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="text/javascript"><!--
+$('#bulk-category-filter').on('input', function() {
+	var term = $.trim($(this).val()).toLowerCase();
+	$('#bulk-category option').each(function() {
+		$(this).prop('hidden', term !== '' && $(this).text().toLowerCase().indexOf(term) === -1);
+	});
+});
+$('#button-bulk-category-apply').on('click', function() {
+	if (!$('#bulk-category').val()) { alert('{{ error_bulk_category|escape('js') }}'); return false; }
+	var move = $('input[name="bulk_category_mode"]:checked').val() === 'move';
+	return confirm(move ? '{{ text_bulk_category_move_confirm|escape('js') }}' : '{{ text_bulk_confirm|escape('js') }}');
+});
+//--></script>
 {{ footer }} 

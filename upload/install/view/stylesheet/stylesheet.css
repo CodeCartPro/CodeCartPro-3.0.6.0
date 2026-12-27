@@ -6,10 +6,12 @@
   --cc-border: #dfe5ec;
   --cc-surface: #ffffff;
   --cc-bg: #f4f7fb;
-  --cc-success: #239a55;
+  --cc-success: #18713c;
   --cc-danger: #c62828;
   --cc-warning: #a15c00;
   --cc-radius: 10px;
+  --cc-sidebar-width: 280px;
+  --cc-layout-gap: 26px;
 }
 html { min-height: 100%; }
 body {
@@ -24,14 +26,14 @@ body {
 a { color: var(--cc-blue); }
 a:hover, a:focus { color: var(--cc-blue-dark); text-decoration: none; }
 .cc-topbar { background: #fff; border-bottom: 1px solid var(--cc-border); }
-.cc-topbar-inner { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.cc-topbar-inner { min-height: 80px; display: grid; grid-template-columns: minmax(0, 1fr) var(--cc-sidebar-width); align-items: center; gap: var(--cc-layout-gap); }
 .cc-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.cc-brand img { max-width: 220px; max-height: 44px; width: auto; height: auto; object-fit: contain; }
+.cc-brand img { display:block; width:220px; height:74px; max-width:220px; max-height:74px; flex-shrink:0; object-fit:contain; object-position:center; }
 .cc-brand strong { display: block; font-size: 17px; line-height: 1.15; color: #152238; }
 .cc-brand span { display: block; margin-top: 3px; color: var(--cc-muted); font-size: 12px; }
-.cc-version { color: var(--cc-muted); font-weight: 600; white-space: nowrap; }
+.cc-version { color: var(--cc-muted); font-weight: 600; text-align: center; justify-self: stretch; }
 .cc-page { padding: 32px 0 24px; }
-.cc-layout { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 24px; align-items: start; }
+.cc-layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--cc-sidebar-width); gap: var(--cc-layout-gap); align-items: start; }
 .cc-card, .cc-sidebar {
   background: var(--cc-surface);
   border: 1px solid var(--cc-border);
@@ -57,6 +59,9 @@ a:hover, a:focus { color: var(--cc-blue-dark); text-decoration: none; }
 .cc-language label { display: block; margin-bottom: 7px; color: var(--cc-muted); font-size: 12px; font-weight: 650; }
 .cc-license { max-height: 460px; overflow: auto; padding: 20px; border: 1px solid var(--cc-border); border-radius: 8px; background: #fcfdff; color: #475467; }
 .cc-license h3, .cc-license h4 { color: #1d2939; }
+.cc-license:focus-visible { outline: 2px solid var(--cc-blue); outline-offset: 2px; }
+/* Keep legal text intact while avoiding a second nested keyboard scroll area. */
+.cc-license pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
 .cc-section-title { margin: 0 0 12px; color: #344054; font-size: 16px; font-weight: 650; }
 .cc-section-title + .table-responsive, .cc-section-title + .cc-form-section { margin-bottom: 24px; }
 .cc-status-table { margin-bottom: 0; border: 1px solid var(--cc-border); }
@@ -77,7 +82,7 @@ textarea.form-control { height: auto; }
 .cc-password { position: relative; }
 .cc-password .form-control { padding-right: 44px; }
 .cc-password-toggle { position: absolute; top: 0; right: 0; height: 40px; width: 42px; border: 0; background: transparent; color: #667085; }
-.help-block { color: #7b8798; }
+.help-block, .cc-section-title small { color: var(--cc-muted); }
 .btn { min-height: 40px; border-radius: 7px; font-weight: 650; padding: 9px 18px; }
 .btn-primary { background: var(--cc-blue); border-color: var(--cc-blue); }
 .btn-primary:hover, .btn-primary:focus { background: var(--cc-blue-dark); border-color: var(--cc-blue-dark); }
@@ -98,17 +103,20 @@ textarea.form-control { height: auto; }
 .progress { height: 16px; margin: 14px 0 8px; border-radius: 999px; box-shadow: none; background: #e9eef5; }
 .progress-bar { background: var(--cc-blue); box-shadow: none; transition: width .25s ease; }
 #progress-text { min-height: 24px; color: var(--cc-muted); }
-.cc-footer { padding: 18px 0 30px; color: #7b8798; font-size: 12px; text-align: center; }
+.cc-footer { padding: 18px 0 30px; color: var(--cc-muted); font-size: 12px; text-align: center; }
 .cc-footer a, .cc-footer span { margin: 0 7px; }
 @media (max-width: 991px) {
   .cc-layout { grid-template-columns: 1fr; }
+  .cc-topbar-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+  .cc-version { text-align: right; }
   .cc-sidebar { position: static; order: -1; }
   .cc-step-list { grid-template-columns: repeat(4, minmax(0,1fr)); }
   .cc-step-item { grid-template-columns: 1fr; text-align: center; justify-items: center; font-size: 11px; }
 }
 @media (max-width: 767px) {
-  .cc-topbar-inner { min-height: 62px; }
-  .cc-brand img { max-width: 150px; max-height: 36px; }
+  .cc-topbar-inner { min-height: 62px; gap: 8px; }
+  .cc-version { font-size: 12px; }
+  .cc-brand img { width:150px; height:50px; max-width:150px; max-height:50px; }
   .cc-brand div { display: none; }
   .cc-page { padding-top: 18px; }
   .cc-layout { gap: 14px; }
@@ -120,11 +128,15 @@ textarea.form-control { height: auto; }
   .cc-summary-row strong { display: block; margin-top: 3px; text-align: left; word-break: break-word; }
 }
 
+@media (max-width: 399px) {
+  .cc-topbar-inner { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; padding: 4px 0 10px; }
+  .cc-version { text-align: center; }
+}
+
 /* Installer layout: give the validation table enough working width so
    component names and messages read as columns instead of a narrow ribbon. */
 @media (min-width: 992px) {
   .container { width: 100%; max-width: 1280px; }
-  .cc-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 26px; }
   .cc-card-body { padding: 26px; }
   .cc-status-table { width: 100%; table-layout: fixed; }
   .cc-status-table th:nth-child(1), .cc-status-table td:nth-child(1) { width: 17%; }
@@ -136,12 +148,55 @@ textarea.form-control { height: auto; }
 @media (min-width: 1200px) {
   .cc-page { padding-top: 36px; }
 }
-/* CodeCart PRO Installer 2.0 RC78: preflight and validation details */
+/* CodeCart PRO Installer 2.0 preflight and validation details */
 .cc-error-list { margin: 8px 0 0 22px; padding: 0; }
 .cc-error-list li { margin: 3px 0; }
 .cc-backup-confirm { display: block; margin: 18px 0 22px; padding: 12px 14px; border: 1px solid #f2d18a; border-radius: 8px; background: #fff8e8; color: #76510a; font-weight: 600; }
 .cc-backup-confirm input { margin-right: 8px; vertical-align: -1px; }
 
+/* UPDATE layout: one spacing system for sections, messages and options. */
+.cc-upgrade-body { display: grid; gap: 24px; }
+.cc-upgrade-section { display: grid; gap: 12px; min-width: 0; }
+.cc-upgrade-body > .alert,
+.cc-upgrade-section > .alert,
+.cc-upgrade-section > .cc-section-title,
+.cc-upgrade-section > .help-block,
+.cc-upgrade-section > .table-responsive,
+.cc-upgrade-section > .cc-form-section,
+.cc-upgrade-section > .cc-backup-confirm { margin: 0; }
+.cc-upgrade-section > .alert p { margin: 8px 0 0; }
+.cc-upgrade-notes { margin: 0; padding-left: 22px; }
+.cc-upgrade-section .cc-backup-confirm { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; cursor: pointer; }
+.cc-upgrade-section .cc-backup-confirm input { margin: 3px 0 0; }
+.cc-upgrade-section .cc-backup-confirm small { display: block; margin-top: 5px; font-weight: 400; line-height: 1.5; }
+@media (max-width: 767px) {
+  .cc-upgrade-body { gap: 20px; }
+  .cc-upgrade-section { gap: 10px; }
+}
+
 /* CodeCart PRO Installer 2.0 language selector */
 .cc-language__label{margin-bottom:8px;color:var(--cc-muted);font-size:12px;font-weight:650}.cc-language__options{display:grid;gap:6px}.cc-language__option{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:7px 9px;border:1px solid #dce3eb;border-radius:8px;background:#fff;color:#344054;text-align:left;text-decoration:none;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}.cc-language__option:hover,.cc-language__option:focus{border-color:#9fc5ed;background:#f7fbff;color:#1d2939;text-decoration:none}.cc-language__option.active{border-color:#0b6fd3;background:#eef6ff;box-shadow:0 0 0 2px rgba(11,111,211,.10)}.cc-language__option img{display:block;flex:0 0 auto;object-fit:cover;border-radius:2px}.cc-language__option span{font-weight:600}
 
+
+/* Narrow requirement tables: let the translated header determine column
+   minima; wrap values and long filesystem paths, never split header words. */
+@media (max-width: 767px) {
+  .cc-status-table { width: 100%; table-layout: auto; }
+  .table-responsive > .cc-status-table > thead > tr > th {
+    white-space: normal; word-break: normal; overflow-wrap: normal;
+    padding: 6px 3px; font-size: 11px;
+  }
+  .table-responsive > .cc-status-table > tbody > tr > td {
+    white-space: normal; word-break: normal; overflow-wrap: anywhere;
+    padding: 6px 3px; font-size: 12px;
+  }
+  .cc-status-table .cc-state { display: inline; white-space: normal; overflow-wrap: anywhere; }
+  .cc-status-table .cc-state i { margin-right: 3px; }
+  .cc-status-table th:last-child, .cc-status-table td:last-child { width: 35%; }
+  .cc-status-table:has(thead th:nth-child(4)) th:last-child,
+  .cc-status-table:has(thead th:nth-child(4)) td:last-child { width: auto; }
+}
+
+@media (min-width: 360px) and (max-width: 767px) {
+  .table-responsive > .cc-status-table > thead > tr > th { font-size: 12px; }
+}

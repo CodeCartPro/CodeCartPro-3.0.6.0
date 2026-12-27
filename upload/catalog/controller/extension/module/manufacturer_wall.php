@@ -9,8 +9,8 @@ class ControllerExtensionModuleManufacturerWall extends Controller {
         $this->load->model('catalog/manufacturer');
         $this->load->model('tool/image');
 
-        $data['text_previous_items'] = $this->language->get('text_previous');
-        $data['text_next_items'] = $this->language->get('text_next');
+        $data['text_previous_items'] = $this->language->get('text_previous_items');
+        $data['text_next_items'] = $this->language->get('text_next_items');
         $language_id = (int)$this->config->get('config_language_id');
         $source = isset($setting['source']) && $setting['source'] === 'selected' ? 'selected' : 'all';
         $limit = max(1, min(100, (int)($setting['limit'] ?? 12)));
@@ -70,7 +70,7 @@ class ControllerExtensionModuleManufacturerWall extends Controller {
         $data['loop'] = !isset($setting['loop']) || !empty($setting['loop']) ? 1 : 0;
         $data['carousel_step'] = isset($setting['carousel_step']) && $setting['carousel_step'] === 'page' ? 'page' : 'item';
         $this->document->addStyle('catalog/view/javascript/codecart/modules/native-modules.css?v=3.0.6.0-9');
-        $this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-7', 'footer');
+        $this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-8', 'footer');
         return $this->load->view('extension/module/manufacturer_wall',$data);
     }
 }

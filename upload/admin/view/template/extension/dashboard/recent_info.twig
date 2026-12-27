@@ -2,7 +2,7 @@
   <div class="panel-heading">
     <h3 class="panel-title"><i class="fa fa-shopping-cart"></i> {{ heading_title }}</h3>
   </div>
-  <div class="table-responsive">
+  <div class="table-responsive" tabindex="0" role="region" aria-label="{{ heading_title|e('html_attr') }}">
     <table class="table">
       <thead>
         <tr>
@@ -23,7 +23,7 @@
           <td>{{ order.status }}</td>
           <td>{{ order.date_added }}</td>
           <td class="text-right">{{ order.total }}</td>
-          <td class="text-right"><a href="{{ order.view }}" data-toggle="tooltip" title="{{ button_view }}" class="btn btn-info"><i class="fa fa-eye"></i></a></td>
+          <td class="text-right"><a href="{{ order.view }}" data-toggle="tooltip" title="{{ button_view }}" class="btn btn-success ccp-icon-action"><i class="fa fa-eye"></i></a></td>
         </tr>
         {% endfor %}
         {% else %}

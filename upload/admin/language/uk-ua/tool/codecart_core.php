@@ -1,4 +1,7 @@
 <?php
+$_['schema_type_database_default'] = 'Налаштування бази даних';
+$_['schema_meaning_database_default'] = 'Кодування або зіставлення за замовчуванням самої бази відрізняється від utf8mb4_unicode_ci. Таблиці перевіряються окремо.';
+$_['schema_action_database_default'] = 'Після повного резервного копіювання скористайтеся безпечним виправленням. Воно змінить лише налаштування бази, а не дані таблиць.';
 $_['heading_title'] = 'Ядро / Сумісність';
 $_['text_home'] = 'Головна';
 $_['text_runtime'] = 'Середовище';
@@ -58,7 +61,7 @@ $_['column_request'] = 'Запит';
 $_['column_customer'] = 'Покупець';
 $_['column_email'] = 'E-mail';
 $_['column_date'] = 'Дата';
-$_['column_action'] = 'Дія';
+$_['column_action'] = 'Дії';
 $_['button_process_delete'] = 'Анонімізувати';
 $_['button_save'] = 'Зберегти';
 $_['button_scan'] = 'Перевірити';
@@ -86,75 +89,32 @@ $_['entry_security_audit_retention'] = 'Зберігання аудиту, дн�
 $_['entry_totp'] = 'MFA через автентифікатор (TOTP)';
 $_['entry_security_headers'] = 'Заголовки безпеки';
 $_['entry_frame_options'] = 'Захист від iframe';
+$_['text_frame_sameorigin'] = 'Лише з того самого сайту (SAMEORIGIN)';
+$_['text_frame_deny'] = 'Заборонити будь-яке вбудовування (DENY)';
 $_['entry_permissions_policy'] = 'Permissions-Policy';
-$_['entry_csp_report_only'] = 'CSP Report-Only';
 $_['entry_hsts'] = 'HSTS';
 $_['text_totp_enabled'] = 'TOTP увімкнено';
 $_['text_totp_disabled'] = 'TOTP вимкнено';
-$_['text_totp_setup'] = 'Створено новий TOTP-секрет. Додайте його до застосунку-автентифікатора та підтвердьте поточним кодом.';
-$_['text_totp_secret'] = 'Секрет';
-$_['text_totp_uri'] = 'URI для автентифікатора';
-$_['text_totp_code'] = 'Код автентифікатора або резервний код';
-$_['text_totp_recovery'] = 'Резервні коди — збережіть їх зараз; вони показуються лише один раз';
 $_['text_security_audit'] = 'Аудит безпеки';
 $_['text_login_protection_help'] = 'Обмежує невдалі входи адміністратора за парою логін + IP і окремо за IP-джерелом. Інший IP не може глобально заблокувати обліковий запис адміністратора.';
 $_['text_security_headers_help'] = 'Безпечні HTTP-заголовки керуються ядром. CSP спочатку лише Report-Only; HSTS надсилається тільки через HTTPS.';
 $_['text_hsts_help'] = 'Вмикайте лише коли весь домен і потрібні піддомени постійно працюють через HTTPS.';
-$_['button_totp_prepare'] = 'Налаштувати TOTP';
-$_['button_totp_enable'] = 'Увімкнути TOTP';
-$_['button_totp_disable'] = 'Вимкнути TOTP';
-$_['button_copy'] = 'Копіювати';
-$_['error_totp_prepare'] = 'Спочатку почніть налаштування TOTP.';
 
 $_['entry_nosniff'] = 'Захист від MIME sniffing';
-$_['entry_referrer_policy'] = 'Referrer-Policy';
-$_['entry_csp_policy'] = 'Політика CSP Report-Only';
-$_['text_csp_report_only_help'] = 'Report-Only фіксує порушення політики, але не блокує legacy inline-скрипти. Примусове CSP вмикайте лише після перевірки звітів.';
+$_['entry_referrer_policy'] = 'Передавання адреси джерела (Referrer-Policy)';
 
 $_['text_about'] = 'Про систему';
-$_['text_about_overview'] = 'Огляд';
 $_['text_about_requirements'] = 'Вимоги сервера';
-$_['text_about_changes'] = 'Що змінено';
-$_['text_about_comparison'] = 'Порівняння';
-$_['text_about_comparison_note'] = 'Окрім наведених у таблиці компонентів, у CodeCart PRO додано багато дрібних покращень і виправлень: генерацію SEO URL, сортування та перетягування зображень, централізований захист від спаму, коректне відображення числових значень без зайвих нулів, власні компоненти інтерфейсу, імпорт і експорт каталогу, покинуті кошики, розширені форми, додаткові блоки та багато інших змін у каталозі, checkout, адмінпанелі й системних інструментах.';
-$_['text_about_future'] = 'Архітектура на перспективу';
-$_['text_about_fixed'] = 'Виправлено';
-$_['text_about_improved'] = 'Покращено';
-$_['text_about_security'] = 'Безпека';
 $_['text_required'] = 'Обов’язково';
 $_['text_recommended'] = 'Рекомендовано';
-$_['text_current'] = 'Поточний стан';
-$_['text_supported'] = 'Підтримується';
 $_['text_not_supported'] = 'Не підтримується';
-$_['text_added'] = 'Додано';
-$_['text_updated'] = 'Оновлено';
-$_['text_removed_runtime'] = 'Виведено зі штатного runtime';
-$_['text_legacy'] = 'Legacy-сумісність';
-$_['text_builtin'] = 'Вбудовано';
-$_['text_server_profile'] = 'WEB/FPM-профіль';
 $_['text_server_requirements_help'] = 'Показано вимоги саме до профілю PHP, який обслуговує сайт. CLI для Cron перевіряється окремо.';
-$_['text_platform'] = 'Компонент / можливість';
 $_['text_component'] = 'Компонент';
-$_['text_benefit'] = 'Користь';
 $_['text_codecart_website'] = 'Сайт CodeCart PRO';
-$_['text_about_legacy_title'] = 'Класичне та сучасне ядро';
-$_['text_about_legacy_value'] = 'MVC-L + PSR-4';
-$_['text_about_legacy_help'] = 'Старі модулі залишаються сумісними, нові можуть використовувати сучасний шар.';
-$_['text_about_security_value'] = 'TOTP · Audit · Anti-Spam';
-$_['text_about_security_help'] = 'Захист входу, форм, сесій, installer та системних операцій.';
-$_['text_about_server_value'] = 'WEB/FPM + CLI';
-$_['text_about_server_help'] = 'Preflight перевіряє реальний серверний профіль без постійного phpinfo.php.';
-$_['text_about_modern_title'] = 'Сучасні розширення';
-$_['text_about_modern_value'] = 'Сервіси · Черги · API';
-$_['text_about_modern_help'] = 'Фундамент для нових модулів без руйнування OpenCart 3 compatibility layer.';
-$_['about_fixed_items'] = array('PHP 8.1–8.5: усунено критичні несумісності ядра та deprecated-виклики.','Посилено MySQLi/PDO, сесії, File Manager, OCMOD, SMTP/cron і мовні SEO URL.','Виправлено дублікати URL, page=1, canonical, sitemap/blog та проблеми з GD/FPM.','Оновлення не видаляє сторонні платежі, CRM/1С, таблиці або модулі.');
-$_['about_improved_items'] = array('InnoDB + utf8mb4 для нової установки; Schema Registry для безпечного контролю оновлень.','WebP/AVIF, пакетне завантаження зображень і нормалізація імен файлів.','Redis/APCu/Memcached/File cache, Scheduler, Queue, Preflight і System Notification Center.','Сучасніша адмінка та default theme без заміни Bootstrap 3/FA4 для Legacy-модулів.');
-$_['about_security_items'] = array('password_hash/password_verify, захищені сесії, rate limiting та аудит входів.','TOTP MFA, перевірка невідомих пристроїв, GDPR та Cookie Consent.','Безпечніша установка ZIP-розширень, перевірка DOM до OCMOD refresh, контроль File Manager.','Security Headers Manager: nosniff, Referrer-Policy, опційний HSTS та CSP Report-Only.');
-$_['about_future_items'] = array('Legacy Core зберігає MVC-L, Registry, Loader, старі routes, OCMOD, Events, jQuery, Bootstrap 3 та FA4.','Modern Core додає PSR-4, Services, Repositories, Manifest, Migrations, Queue, Scheduler, Assets, API та Webhooks.','Extension Points дозволяють новим модулям розширювати систему без XML-патчів контролерів і Twig.','Це дає можливість модернізувати систему поступово без руйнування екосистеми OpenCart 3.');
 
 $_['text_icons'] = 'Іконки';
 $_['text_icon_search'] = 'Пошук за назвою іконки';
-$_['text_icon_help'] = 'Каталог Font Awesome 6.7.2 + FA4 compatibility та CodeCart PRO aliases. Натисніть на іконку, щоб скопіювати її CSS-клас.';
+$_['text_icon_help'] = 'Каталог Font Awesome 7.3.1 + FA4 compatibility та CodeCart PRO aliases. Натисніть на іконку, щоб скопіювати її CSS-клас.';
 
 $_['text_modern_social_icons'] = 'Сучасні соціальні іконки';
 
@@ -175,7 +135,7 @@ $_['diag_unknown'] = 'невідомо';
 $_['diag_never'] = 'ніколи';
 $_['diag_not_configured'] = 'не налаштовано';
 $_['diag_check_failed'] = 'помилка перевірки';
-$_['diag_msg_php'] = 'Підтримується PHP 8.1–8.5 у WEB/FPM-профілі.';
+$_['diag_msg_php'] = 'Підтримується PHP 8.2–8.6 у WEB/FPM-профілі.';
 $_['diag_msg_required_ext'] = 'Обов’язкове PHP-розширення для WEB/FPM.';
 $_['diag_msg_required_image'] = 'Обов’язковий формат зображень.';
 $_['diag_msg_avif'] = 'Рекомендовано для нативної підтримки AVIF.';
@@ -224,13 +184,14 @@ $_['schema_type_external_column'] = 'Додаткове поле';
 $_['schema_type_external_index'] = 'Додатковий індекс';
 $_['schema_msg_missing_table'] = 'Таблиця відсутня';
 $_['schema_msg_missing_column'] = 'Поле відсутнє';
+$_['schema_msg_type_comparison'] = 'Поточний тип: %s; очікуваний: %s';
 $_['schema_msg_missing_index'] = 'Індекс відсутній';
 $_['schema_msg_missing_unique_index'] = 'Унікальний індекс відсутній';
 $_['schema_msg_external_table'] = 'Додаткова таблиця стороннього модуля або користувача; лише інформація';
 $_['schema_msg_external_column'] = 'Додаткове поле стороннього модуля або користувача; лише інформація';
 $_['schema_msg_external_index'] = 'Додатковий індекс стороннього модуля або користувача; лише інформація';
 
-// RC47 Schema Registry guidance and explicit safe repair
+// Schema Registry guidance and explicit safe repair
 $_['button_schema_safe_fix'] = 'Виправити безпечні проблеми';
 $_['text_schema_safe_fix_help'] = 'Автоматично виправляються лише безпечні зміни: engine, кодування, відсутні неунікальні індекси та розширення типів без втрати даних (наприклад VARCHAR(40) → VARCHAR(60)). Звуження типів і неоднозначні структурні зміни залишаються для ручної перевірки.';
 $_['text_schema_backup_warning'] = 'Перед будь-яким виправленням схеми зробіть повний backup бази даних і файлів сайту. ALTER TABLE на великих таблицях може тимчасово блокувати запис, тому виконуйте його при низькому навантаженні.';
@@ -270,7 +231,7 @@ $_['text_icon_development'] = 'Розробка';
 $_['text_icon_other'] = 'Інші';
 $_['text_icon_copied'] = 'Скопійовано';
 $_['text_icon_usage'] = 'Скопійований клас можна використовувати у Twig/HTML, наприклад <i class="fa-solid fa-cart-shopping"></i>. Для брендів використовується стандартний синтаксис Font Awesome 6, наприклад <i class="fa-brands fa-x-twitter"></i>.';
-// CodeCart PRO RC61 retention controls
+// CodeCart PRO retention controls
 $_['entry_gdpr_retention'] = 'Зберігання історії GDPR, днів';
 $_['text_gdpr_retention_help'] = 'Автоматично видаляються лише старі оброблені або скасовані запити. Активні pending/confirmed не видаляються.';
 $_['text_retention_auto'] = 'Автоматичне очищення, днів';
@@ -278,18 +239,33 @@ $_['button_cleanup_old'] = 'Очистити старі';
 $_['text_cleanup_done'] = 'Видалено старих записів: %d';
 $_['text_cleanup_confirm'] = 'Очистити записи, старші за встановлений строк зберігання?';
 
-$_['text_totp_account'] = 'Обліковий запис';
 
-// CodeCart PRO RC67 contextual field guidance
+// CodeCart PRO contextual field guidance
 $_['help_login_max_attempts'] = 'Скільки невдалих спроб дозволити до тимчасового блокування. Рекомендовано 5–7; менше може заважати адміністратору, більше послаблює захист.';
 $_['help_login_window'] = 'Період, у якому рахуються невдалі спроби. Рекомендовано 15 хвилин.';
 $_['help_totp'] = 'Додатковий одноразовий код з Authenticator. Рекомендовано для всіх адміністраторів із доступом до налаштувань, замовлень або модулів.';
 $_['help_customer_device'] = 'Перевірка нового пристрою покупця через e-mail. Вмикайте, якщо пошта магазину стабільно доставляє коди; для гостьового checkout не потрібна.';
 $_['help_nosniff'] = 'Забороняє браузеру вгадувати MIME-тип файлу. Рекомендовано залишати увімкненим.';
-$_['help_referrer_policy'] = 'Керує тим, скільки адреси сторінки браузер передає зовнішнім сайтам. strict-origin-when-cross-origin — рекомендований баланс приватності та сумісності.';
+$_['help_referrer_policy'] = 'Визначає, яку частину адреси поточної сторінки браузер передає під час переходів і запитів. Рекомендовано: повна адреса лише всередині сайту, зовнішнім сайтам — лише адреса сайту.';
+$_['text_referrer_strict_origin_when_cross_origin'] = 'Рекомендовано: зовні лише адреса сайту';
+$_['text_referrer_strict_origin_when_cross_origin_help'] = 'strict-origin-when-cross-origin: у межах того самого джерела — повна адреса; зовні — лише протокол, домен і порт. При переході з HTTPS на HTTP нічого не передається.';
+$_['text_referrer_same_origin'] = 'Лише всередині сайту';
+$_['text_referrer_same_origin_help'] = 'same-origin: повна адреса лише в межах того самого протоколу, домену й порту. Зовнішнім сайтам нічого не передається.';
+$_['text_referrer_no_referrer'] = 'Не передавати адресу';
+$_['text_referrer_no_referrer_help'] = 'no-referrer: браузер не передає адресу джерела ні внутрішнім, ні зовнішнім сайтам. Може обмежити аналітику переходів.';
+$_['text_referrer_origin'] = 'Завжди лише адреса сайту';
+$_['text_referrer_origin_help'] = 'origin: передається лише протокол, домен і порт, навіть при переході з HTTPS на HTTP.';
+$_['text_referrer_origin_when_cross_origin'] = 'Всередині повна адреса, зовні лише адреса сайту';
+$_['text_referrer_origin_when_cross_origin_help'] = 'origin-when-cross-origin: у межах джерела — повна адреса; зовні — протокол, домен і порт, навіть при переході з HTTPS на HTTP.';
+$_['text_referrer_strict_origin'] = 'Лише адреса сайту без передавання в HTTP';
+$_['text_referrer_strict_origin_help'] = 'strict-origin: передається лише протокол, домен і порт; при переході з HTTPS на HTTP нічого не передається.';
+$_['text_referrer_no_referrer_when_downgrade'] = 'Повна адреса, крім переходу з HTTPS на HTTP (не рекомендовано)';
+$_['text_referrer_no_referrer_when_downgrade_help'] = 'no-referrer-when-downgrade: зовнішнім сайтам також може передаватися шлях і параметри URL. Лише перехід з HTTPS на HTTP блокує передавання.';
+$_['text_referrer_unsafe_url'] = 'Завжди повна адреса (не рекомендовано)';
+$_['text_referrer_unsafe_url_help'] = 'unsafe-url: передає шлях і параметри URL навіть зовнішнім сайтам та при переході з HTTPS на HTTP. Це ризик для приватності.';
+
 $_['help_frame_options'] = 'Захищає адмінку/вітрину від вбудовування в iframe. SAMEORIGIN — рекомендовано; DENY суворіше і може завадити легальним інтеграціям.';
 $_['help_permissions_policy'] = 'Обмежує доступ браузерних API, наприклад камери, мікрофона та геолокації. Не змінюйте без перевірки інтеграцій.';
-$_['help_csp_policy'] = 'Політика Content-Security-Policy у режимі Report-Only. Спочатку спостерігайте за порушеннями; жорстке блокування не вмикається цим полем.';
 $_['help_gdpr'] = 'Керує запитами на експорт/анонімізацію персональних даних. Замовлення та бухгалтерські записи не видаляються автоматично.';
 $_['help_gdpr_retention'] = 'Скільки днів зберігати завершені/скасовані GDPR-запити. Рекомендовано 365; активні запити не очищаються.';
 $_['help_cookie'] = 'Статус Cookie Consent і перехід до його окремих налаштувань. Необов’язкові cookies мають запускатися лише після згоди.';
@@ -383,12 +359,13 @@ $_['text_minify_available'] = 'Доступно актуальних min-фай�
 
 $_['text_minify_stale'] = 'Застарілих min-файлів';
 
-$_['text_minify_active'] = 'Активно за поточними налаштуваннями';
+$_['text_minify_active'] = 'Доступні за поточними налаштуваннями';
 
 // Database modernization (web batches)
 $_['text_db_modernize'] = 'Модернізація таблиць БД (InnoDB + utf8mb4)';
-$_['text_db_modernize_help'] = 'Конвертує всі таблиці магазину, включно з таблицями сторонніх модулів, у InnoDB/utf8mb4 по одній таблиці за запит — підходить для хостингу без SSH. Таблиці від 256 MB пропускаються: для них використовуйте php cli.php db:migrate --backup-confirmed --large.';
+$_['text_db_modernize_help'] = 'Конвертує всі таблиці магазину, включно з таблицями сторонніх модулів, у InnoDB/utf8mb4 по одній таблиці за запит — підходить для хостингу без SSH. Таблиці від 256 MB пропускаються: для них використовуйте php cli.php db:migrate --backup-confirmed --large. Колонки utf8mb4 з чутливим до регістру або акцентів зіставленням зберігаються; небезпечне масове перетворення таких колонок блокується.';
 $_['text_db_modernize_ok'] = 'Усі таблиці вже використовують InnoDB та utf8mb4.';
+$_['text_db_modernize_scan_error'] = 'Не вдалося перевірити структуру таблиць. Стан модернізації не підтверджено. Деталі в журналі помилок.';
 $_['text_db_modernize_running'] = 'Сконвертовано таблиць: %s, залишилось: %s…';
 $_['text_db_modernize_done'] = 'Готово. Сконвертовано таблиць: %s, залишилось: %s.';
 $_['text_db_modernize_large'] = 'велика — лише CLI';
@@ -421,6 +398,124 @@ $_['diag_msg_xlsx_stream'] = 'Великі XLSX імпортуються у по
 $_['diag_msg_xlsx_simplexml'] = 'Звичайний імпорт XLSX працює через SimpleXML, але дуже великі книги можуть потребувати значно більше пам’яті.';
 $_['diag_optional_cache_backends'] = 'необов’язкові бекенди кешу';
 $_['diag_storage_cache_logs'] = 'Storage / кеш / журнали';
+$_['diag_msg_sql_compat'] = 'Сумісний з OpenCart режим SQL (стандарт для модулів OpenCart/ocStore). Строгий режим вмикається налаштуванням codecart_db_strict_mode = 1.';
+
+$_['text_icon_packages'] = 'Пакети Font Awesome';
+
+$_['error_invalid_request_method'] = 'Неприпустимий метод запиту.';
+$_['error_invalid_security_token'] = 'Недійсний токен безпеки.';
+
+$_['text_extension_code'] = 'Код';
+$_['text_extension_name'] = 'Назва';
+$_['text_extension_version'] = 'Версія';
+$_['text_extension_namespace'] = 'Простір імен';
+$_['text_icon_style_solid'] = 'Суцільні';
+$_['text_icon_style_regular'] = 'Контурні';
+$_['text_icon_style_brands'] = 'Бренди';
+$_['text_totp_own'] = 'Ваш обліковий запис';
+$_['button_totp_manage'] = 'Керувати';
+$_['text_totp_policy'] = 'Обов’язково для груп';
+$_['help_totp_policy'] = 'Учасники вибраних груп мають налаштувати двофакторну перевірку під час наступного входу й не зможуть її вимкнути. Спільні демо-групи та групи лише для перегляду не позначайте.';
+$_['text_totp_group_stats'] = 'захищено %d з %d активних користувачів';
+$_['entry_csp_report_only'] = 'Content Security Policy';
+$_['entry_csp_policy'] = 'Політика CSP';
+$_['text_csp_report_only_help'] = 'Надсилає політику нижче. У режимі «Лише звіти» браузер тільки повідомляє про порушення й нічого не блокує.';
+$_['help_csp_policy'] = 'Директиви Content-Security-Policy через крапку з комою. Та сама політика використовується в обох режимах.';
+$_['entry_csp_mode'] = 'Режим CSP';
+$_['text_csp_mode_report'] = 'Лише звіти (Content-Security-Policy-Report-Only)';
+$_['text_csp_mode_enforce'] = 'Блокувати (Content-Security-Policy)';
+$_['help_csp_mode'] = 'У режимі «Блокувати» браузер забороняє все, що не дозволено політикою. Теми й модулі OpenCart 3 використовують inline-скрипти та зовнішні ресурси, тому вмикайте блокування лише після перевірки вітрини, оформлення замовлення, оплат і адмінки в режимі «Лише звіти» без порушень.';
+$_['text_about_changes'] = 'Відмінності від OpenCart/ocStore';
+$_['text_about_build'] = 'Збірка';
+$_['text_about_schema'] = 'Схема ядра';
+$_['text_about_revision'] = 'Ревізія оформлення';
+$_['text_about_upstream'] = 'Основа';
+$_['text_about_upgrade_required'] = 'Потрібен Installer UPDATE, у базі';
+$_['text_about_db'] = 'База даних';
+$_['text_about_driver'] = 'Драйвер БД';
+$_['text_about_components'] = 'Компоненти та бібліотеки';
+$_['text_about_components_note'] = 'Версії ocStore та OpenCart узято з їхніх релізних архівів (composer.lock і файли в комплекті). «—» означає, що компонента немає.';
+$_['text_about_advantages'] = 'Переваги';
+$_['text_about_level_updated'] = 'Оновлено';
+$_['text_about_level_added'] = 'Додано';
+$_['text_about_level_same'] = 'Без змін';
+$_['text_about_group_added'] = 'Додано';
+$_['text_about_group_security'] = 'Безпека';
+$_['text_about_group_updated'] = 'Оновлено';
+$_['text_about_group_fixed'] = 'Виправлено';
+$_['text_about_group_removed'] = 'Видалено';
+$_['about_component_php'] = 'PHP';
+$_['about_component_gallery'] = 'Галерея товару';
+$_['about_component_datepicker'] = 'Вибір дати на вітрині';
+$_['about_component_password'] = 'Хешування паролів адмінки';
+$_['about_component_smtp_tls'] = 'TLS для SMTP / HTTPS';
+$_['about_v_datepicker_native'] = 'Вбудований (без moment.js)';
+$_['about_v_datepicker_bootstrap'] = 'bootstrap-datetimepicker + moment.js';
+$_['about_v_password_sha1'] = 'SHA-1 із сіллю';
+$_['about_v_tls_strict'] = 'TLS 1.2–1.3, перевірка сертифіката';
+$_['about_v_tls_starttls'] = 'STARTTLS, без мінімальної версії';
+$_['about_advantages'] = array(
+    'Працює на PHP 8.2–8.6. ocStore 3.0.3.7 заявляє PHP 5.4+, OpenCart 3.0.4.1 — PHP 7.3+.',
+    'Бібліотеки новіші, ніж у будь-якій з основ: Twig 3.32.1 проти 2.14 / 3.8 / 3.24, Guzzle 8.9.1 проти 5.3 / 6.5 / 7.10.',
+    'Паролі адміністраторів хешуються password_hash() замість SHA-1 із сіллю, двофакторний вхід вбудовано. У жодній із трьох основ цього немає.',
+    'Наявні розширення OpenCart 3 і далі працюють: аліаси класів Twig 2, jQuery Migrate, класи Font Awesome 4, OCMOD та події.',
+    'Cron, черга, сповіщення, стан магазину, перевірка цілісності та модернізація БД входять до ядра, а не до окремих модулів.'
+);
+$_['about_added_items'] = array(
+    'Двофакторний вхід (TOTP) для адміністраторів із резервними кодами; можна зробити обов’язковим для групи користувачів.',
+    'Підтвердження нових пристроїв кодом із листа для адміністраторів і покупців.',
+    'Планувальник, черга завдань, серверний Cron і команди CLI (cron:run, queue:work, db:migrate, styles:rebuild).',
+    'Системні сповіщення та панель стану магазину з перевіркою файлів за маніфестом релізу.',
+    'Покинуті кошики з нагадуваннями за згодою, включно з контактами гостей.',
+    'Імпорт/експорт каталогу (XLSX), публічні документи для товарів, зв’язки товарів.',
+    'SEO: мовні префікси URL, SeoPro, hreflang і правила canonical, монітор втрачених URL.',
+    'Журнал пошти, DNS-перевірка SPF/DKIM/DMARC, сповіщення про надходження товару.',
+    'Запити GDPR, згода на cookie, єдиний антиспам-захист публічних форм, капча Cloudflare Turnstile.',
+    'REST API v1 лише для читання (вимкнено за замовчуванням), кеш Redis/APCu/Memcached, зображення WebP/AVIF.'
+);
+$_['about_updated_items'] = array(
+    'PHP 8.2–8.6; Twig 3.32.1, Guzzle 8.9.1, scssphp 2.1.',
+    'jQuery 3.8.0, jQuery Migrate 3.6.0; Guzzle Promises 3.3.0, PSR-7 3.8.0.',
+    'Font Awesome 7.3.1 Free; класи Font Awesome 4 і font-family FontAwesome працюють через вбудований шар сумісності.',
+    'Summernote 0.9.1, HTML Purifier 4.19.1, PhotoSwipe 5.4.4 як альтернативна галерея.',
+    'CodeCart DateTimePicker 1.9.1 замінює Moment.js і Bootstrap DateTimePicker; Flot 4.2.6 та jQVMap 1.5.1 не входять до збірки.',
+    'Нові встановлення використовують utf8mb4 та InnoDB; модернізатор БД переводить старі таблиці після резервної копії.',
+    'Installer UPDATE оновлює наявні магазини версіонованими міграціями з перевіркою схеми.'
+);
+$_['about_fixed_items'] = array(
+    'Містить виправлення ядра OpenCart 3.0.5.1: кодування пароля адміністратора, GLOB_BRACE на musl, авторизація Redis, сесія капчі.',
+    'Розширення: імена класів Twig 2 пов’язано з Twig 3, тригери подій збігаються за префіксом, приймається DB_DRIVER mpdo з ocStore.',
+    'MySQL 8: таблиці CodeCart використовують utf8mb4_unicode_ci, помилки зіставлення 1267 немає.',
+    'SeoPro повертає 404 для невідомих сегментів шляху й не перенаправляє cron.php та платіжні callback.',
+    'Запити з нерядковим route більше не завершуються HTTP 500.'
+);
+$_['about_security_items'] = array(
+    'Паролі адміністраторів хешуються password_hash() і перехешуються під час входу; старі хеші SHA-1 і далі приймаються.',
+    'Захист входу з лімітами спроб за обліковим записом і джерелом, журнал безпеки.',
+    'CSRF-токени у формах підтвердження пристрою та GDPR; ліміт API за реальною IP-адресою клієнта.',
+    'Заголовки безпеки: nosniff, Referrer-Policy, Permissions-Policy, HSTS, CSP у режимі звітів або блокування; адмінку не можна вбудувати у фрейм стороннього сайту.',
+    'SMTP і вбудовані HTTP-інтеграції (PayPal, курси валют, Google, Turnstile) вимагають TLS 1.2+ з перевіркою сертифіката.'
+);
+$_['about_removed_items'] = array(
+    'Файли шрифтів Font Awesome 4 замінено шрифтами Font Awesome 7 з підтримкою класів FA4; старе ім’я jquery-2.1.1.min.js залишено як адаптер завантаження jQuery 3.8.0 та Migrate 3.6.0.',
+    'Застарілий php.ini у корені сайту (видаліть його на наявних сайтах).',
+    'Дубльований крок оновлення 3054 і старі дії імпорту каталогу в «Інструменти → Резервне копіювання».'
+);
+$_['about_component_twig'] = 'Twig';
+$_['about_component_scssphp'] = 'scssphp';
+$_['about_component_guzzle'] = 'Guzzle';
+$_['about_component_jquery'] = 'jQuery';
+$_['about_component_jquery_migrate'] = 'jQuery Migrate';
+$_['about_component_bootstrap'] = 'Bootstrap';
+$_['about_component_fontawesome'] = 'Font Awesome';
+$_['about_component_swiper'] = 'Swiper';
+$_['about_component_summernote'] = 'Summernote';
+$_['about_component_htmlpurifier'] = 'HTML Purifier';
+$_['text_about_comparison_note'] = 'Окрім наведених у таблиці компонентів, у CodeCart PRO додано багато дрібних покращень і виправлень: генерацію SEO URL, сортування та перетягування зображень, централізований захист від спаму, коректне відображення числових значень без зайвих нулів, власні компоненти інтерфейсу, імпорт і експорт каталогу, покинуті кошики, розширені форми, додаткові блоки та багато інших змін у каталозі, checkout, адмінпанелі й системних інструментах.';
+$_['text_added'] = 'Додано';
+$_['text_updated'] = 'Оновлено';
+$_['text_removed_runtime'] = 'Виведено зі штатного runtime';
+$_['text_legacy'] = 'Legacy-сумісність';
 $_['cmp_content_editor'] = 'Редактор контенту';
 $_['cmp_image_formats'] = 'Формати зображень';
 $_['cmp_cache_backends'] = 'Бекенди кешу';
@@ -436,8 +531,11 @@ $_['cmp_spam_scope'] = 'контакти / відгуки / реєстрація
 $_['cmp_form_specific'] = 'окремо для кожної форми';
 $_['cmp_core_dashboard'] = 'Дашборд ядра';
 $_['cmp_legacy_assets'] = 'не використовується дашбордом ядра; legacy-файли збережено';
-$_['cmp_slider'] = 'Слайдер CodeCart PRO; Swiper 3 як legacy';
-$_['cmp_jquery_legacy'] = '3.7.1 (legacy-ядро)';
+$_['cmp_slider'] = 'Слайдер CodeCart PRO (Swiper вилучено)';
+$_['cmp_flot_legacy'] = 'SVG-графік CodeCart 1.2.1 (Flot вилучено)';
+$_['cmp_jqvmap_legacy'] = 'SVG-карта CodeCart 1.1.0 (jQVMap вилучено)';
+$_['cmp_datepicker_legacy'] = 'CodeCart DateTimePicker 1.9.1';
+$_['cmp_jquery_compat'] = '3.8.0 (сумісний із Bootstrap 3)';
 $_['cmp_bootstrap_legacy'] = '3.4.1 (legacy-ядро)';
 $_['cmp_scss_cli'] = '2.1.0, лише вручну / CLI';
 $_['cmp_scss_runtime_oc'] = '2.1.0 під час роботи';
@@ -446,19 +544,84 @@ $_['cmp_seo'] = 'SeoPro + мовні префікси + політика canonic
 $_['cmp_images'] = 'JPEG/PNG/WebP/AVIF + безпечний fallback';
 $_['cmp_cache'] = 'File / APCu / Memcached / Redis + fallback';
 $_['cmp_file'] = 'Файли';
-$_['cmp_fa'] = '6.7.2 + AUTO/Core/Full + сумісність із FA4';
+$_['cmp_fa'] = '7.3.1 + AUTO/Core/Full + сумісність із FA4';
 $_['cmp_summernote'] = 'Summernote 0.9.1 локально';
-$_['diag_msg_sql_compat'] = 'Сумісний з OpenCart режим SQL (стандарт для модулів OpenCart/ocStore). Строгий режим вмикається налаштуванням codecart_db_strict_mode = 1.';
 
-$_['text_icon_packages'] = 'Пакети Font Awesome';
+$_['text_ai_ready'] = 'AI Ready / WebMCP';
+$_['entry_webmcp_status'] = 'Увімкнути WebMCP';
+$_['help_webmcp_status'] = 'У підтримуваних браузерах додає пошук назв і посилань у публічному каталозі основного магазину.';
+$_['entry_webmcp_origin_trial'] = 'Токен Chrome Origin Trial';
+$_['help_webmcp_origin_trial'] = 'Для локальної перевірки поле можна залишити порожнім. Для HTTPS вкажіть токен Chrome, виданий для домену цієї вітрини.';
+$_['text_webmcp_docs'] = 'Інструкція Chrome';
+$_['error_webmcp_origin_trial'] = 'Перевірте формат токена Chrome Origin Trial.';
 
-$_['error_invalid_request_method'] = 'Неприпустимий метод запиту.';
-$_['error_invalid_security_token'] = 'Недійсний токен безпеки.';
+$_['text_db_include_external'] = 'Перевіряти та виправляти таблиці сторонніх модулів';
+$_['text_db_include_external_help'] = 'Додатково обробляє таблиці сторонніх розширень із префіксом магазину. Невідповідні текстові стовпці також конвертуються в utf8mb4. Перед запуском потрібна повна резервна копія; небезпечні таблиці пропускаються.';
 
-$_['text_extension_code'] = 'Код';
-$_['text_extension_name'] = 'Назва';
-$_['text_extension_version'] = 'Версія';
-$_['text_extension_namespace'] = 'Простір імен';
-$_['text_icon_style_solid'] = 'Суцільні';
-$_['text_icon_style_regular'] = 'Контурні';
-$_['text_icon_style_brands'] = 'Бренди';
+$_['text_db_legacy_columns'] = 'Текстові колонки зі старою кодировкою';
+$_['cmp_not_detected'] = 'Не виявлено';
+$_['cmp_build_only'] = 'Лише збірка';
+$_['cmp_qa_only'] = 'Лише тестування';
+
+$_['text_profiler_title'] = 'Профілювання PHP';
+$_['text_profiler_help'] = 'Запис 10% запитів протягом 15 хвилин, до 2 МБ. Без URL, аргументів і SQL-даних. Власний час не включає вкладені операції.';
+$_['text_profiler_running'] = 'Активне до';
+$_['text_profiler_stopped'] = 'Вимкнено';
+$_['button_profiler_start'] = 'Почати на 15 хв';
+$_['button_profiler_stop'] = 'Зупинити';
+$_['button_profiler_clear'] = 'Очистити';
+$_['text_profiler_failed'] = 'Не вдалося змінити стан профайлера. Перевірте права на каталог журналів.';
+$_['text_profiler_empty'] = 'Записів ще немає.';
+$_['text_profiler_time'] = 'Час запиту';
+$_['text_profiler_memory'] = 'Пам’ять (пік)';
+$_['text_profiler_sql'] = 'SQL: кількість / час / повільні';
+$_['text_profiler_operations'] = 'Операції';
+$_['text_profiler_self'] = 'Власний час';
+$_['text_profiler_total'] = 'Всього';
+$_['text_profiler_calls'] = 'Виклики';
+$_['text_profiler_max'] = 'Максимум';
+
+$_['text_maintenance'] = 'Обслуговування';
+$_['text_maintenance_help'] = 'Щоденна задача очищає лише прострочені технічні записи невеликими порціями. Замовлення, активні сесії та кошики не видаляються.';
+$_['text_maintenance_preview'] = 'Оцінити обсяг таблиць';
+$_['text_maintenance_rows'] = 'Записи (оцінка)';
+$_['text_maintenance_bytes'] = 'Виділений обсяг';
+$_['text_maintenance_run'] = 'Виконати порцію очищення';
+$_['text_maintenance_confirm'] = 'Підтверджую видалення прострочених технічних даних за вказаними правилами.';
+$_['text_maintenance_done'] = 'Видалено записів і файлів: %d.';
+$_['text_maintenance_failed'] = 'Не вдалося завершити обслуговування. Перевірте журнал помилок.';
+$_['text_maintenance_legacy'] = 'Детальний старий журнал пошуку';
+$_['text_maintenance_legacy_help'] = 'Додатково до агрегованої статистики. Потребує увімкненого стандартного звіту пошуку. За замовчуванням вимкнено.';
+$_['text_maintenance_policy'] = 'Політика зберігання';
+$_['text_maintenance_log'] = 'Журнал помилок';
+$_['text_maintenance_cron_success'] = 'Успішні Cron';
+$_['text_maintenance_cron_error'] = 'Помилки Cron';
+$_['text_maintenance_mail'] = 'Поштовий аудит';
+$_['text_maintenance_activity'] = 'Активність клієнтів';
+$_['text_maintenance_search'] = 'Статистика пошуку';
+$_['text_maintenance_notices'] = 'Закриті сповіщення';
+$_['text_maintenance_failed_queue'] = 'Невдалі завдання черги';
+$_['text_maintenance_security'] = 'Аудит безпеки (налаштування безпеки)';
+$_['text_maintenance_backup'] = 'Резервні копії (типово)';
+$_['text_maintenance_days'] = 'днів';
+$_['text_maintenance_copies'] = 'копії';
+
+$_['text_schema_batch'] = 'До 20 операцій ALTER за один запуск з обмеженням часу пакета (до 20 секунд перед початком наступної операції). Таблиці від 64 MiB потребують контрольованої CLI-міграції з --large. Повторно перевірте схему після кожної порції.';
+$_['text_schema_repair_details'] = 'Причини пропусків або помилок';
+$_['text_schema_explain'] = 'Плани запитів каталогу';
+$_['text_schema_explain_help'] = 'EXPLAIN показує оцінку плану типових запитів ядра, а не фактичний час. Використайте реальні ID товару й категорії. Дані та індекси не змінюються.';
+$_['text_schema_product_id'] = 'ID товару';
+$_['text_schema_category_id'] = 'ID категорії';
+$_['text_schema_explain_rows'] = 'Рядки (оцінка)';
+$_['text_schema_truncated'] = 'Показано обмежену кількість розбіжностей. Підсумки враховують усі записи.';
+$_['text_schema_explain_empty'] = 'Немає рядків плану';
+$_['schema_column_collation_mismatches'] = 'Несумісні зіставлення колонок';
+$_['schema_type_column_collation'] = 'Зіставлення колонки';
+$_['schema_meaning_column_collation'] = 'Кодування або зіставлення текстової колонки відрізняється від еталона.';
+$_['schema_action_column_collation'] = 'Перевірте резервну копію; безпечне виправлення пропустить ризиковані таблиці.';
+
+$_['schema_redundant_index_candidates'] = 'Потенційно надлишкові індекси';
+$_['schema_type_redundant_index'] = 'Надлишковий індекс';
+$_['schema_meaning_redundant_index'] = 'Індекс перекривається іншим B-tree індексом.';
+$_['schema_action_redundant_index'] = 'Лише рекомендація: перевірте запити та залежності модулів.';
+$_['text_legacy_payment_warning'] = 'Виявлено файли застарілого модуля. Вимкнення модуля не усуває ризик. Перевірте версію та використання. Перед видаленням непотрібних файлів створіть резервну копію.';

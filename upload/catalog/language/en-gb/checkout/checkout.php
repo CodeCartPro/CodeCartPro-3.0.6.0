@@ -95,7 +95,7 @@ $_['error_no_shipping']              = 'Warning: No Shipping options are availab
 $_['error_payment']                  = 'Warning: Payment method required!';
 $_['error_no_payment']               = 'Warning: No Payment options are available. Please <a href="%s">contact us</a> for assistance!';
 $_['error_custom_field']             = '%s required!';
-// CodeCart PRO RC63: quick checkout
+// CodeCart PRO quick checkout
 $_['text_quick_subtitle'] = 'Cart, contact details, delivery and payment on one page';
 $_['text_quick_contact'] = 'Contact details';
 $_['text_quick_shipping'] = 'Delivery';
@@ -110,8 +110,17 @@ $_['error_company'] = 'Company name must not exceed 40 characters!';
 $_['entry_quick_address_1'] = 'Address / delivery point';
 $_['entry_quick_address_2'] = 'Address details';
 
-// CodeCart PRO RC65: one-click quick checkout
+// CodeCart PRO one-click quick checkout
 $_['button_quick_order'] = 'Place order';
 
 // CodeCart PRO: aligned locale keys
 $_['entry_fax'] = 'Fax';
+
+$_['text_ccp_cart_recovery_consent'] = 'I agree to receive one reminder email with a link to restore my unfinished cart.';
+$_['text_ccp_cart_recovery_save_failed'] = 'Could not save reminder consent. Check the email address and try again.';
+$_['text_ccp_cart_recovery_saved'] = 'Reminder consent and contact details have been saved.';
+
+$_['text_ccp_registered_cart_consent'] = 'I agree to receive one reminder about my unfinished order.';
+$_['error_rate_limit'] = 'Too many attempts. Please try again a little later.';
+
+$_['text_order_creation_pending'] = 'Your order is being processed or the previous attempt has expired. Please check your orders before trying again.';

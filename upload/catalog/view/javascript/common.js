@@ -5,23 +5,87 @@ window.CodeCartUI = window.CodeCartUI || (function(){
 		if(!el){el=document.createElement('div');el.id='ccp-toast-host';el.setAttribute('aria-live','polite');el.setAttribute('aria-atomic','false');document.body.appendChild(el);}
 		return el;
 	}
-	function toast(type,html){
-		var normalized = $('<div>').html(String(html||'')).text().replace(/\s+/g,' ').trim();
-		var toastKey = String(type||'info') + '|' + normalized;
-		var now = Date.now();
-		if (toastKey === lastToastKey && now - lastToastAt < 1400) { return; }
-		lastToastKey = toastKey; lastToastAt = now;
-		var el=document.createElement('div');
-		el.className='ccp-toast ccp-toast-'+(type||'info');
-		var icon=type==='success'?'fa-check-circle':(type==='danger'?'fa-exclamation-circle':(type==='warning'?'fa-exclamation-triangle':'fa-info-circle'));
-		el.innerHTML='<i class="fa '+icon+'"></i><div class="ccp-toast-text">'+String(html||'')+'</div><button type="button" class="ccp-toast-close" aria-label="Close">&times;</button>';
-		host().appendChild(el);
-		requestAnimationFrame(function(){el.classList.add('is-visible');});
-		var timer=setTimeout(function(){remove(el);},4200);
-		el.querySelector('.ccp-toast-close').addEventListener('click',function(){clearTimeout(timer);remove(el);});
+	// Parse rich messages in an inert template, then rebuild only harmless
+	// formatting and validated links. Never attach the original HTML to the DOM.
+	function messageContent(html){
+		var template=document.createElement('template'), result=document.createDocumentFragment();
+		template.innerHTML=String(html==null?'':html);
+		var allowed=['a','b','strong','i','em','br','small','span','p','ul','ol','li','u','s','code'];
+		var blocked=['script','style','iframe','object','embed','template','svg','math','noscript'];
+		function copy(source,target){
+			Array.prototype.forEach.call(source.childNodes,function(node){
+				if(node.nodeType===3){target.appendChild(document.createTextNode(node.nodeValue));return;}
+				if(node.nodeType!==1||node.namespaceURI!=='http://www.w3.org/1999/xhtml')return;
+				var tag=node.localName;
+				if(blocked.indexOf(tag)!==-1)return;
+				if(allowed.indexOf(tag)===-1){copy(node,target);return;}
+				var safe=document.createElement(tag);
+				if(tag==='a'){
+					var href=node.getAttribute('href');
+					try{
+						var url=new URL(href||'',document.baseURI);
+						if(href&&['http:','https:','mailto:','tel:'].indexOf(url.protocol)!==-1&&!url.username&&!url.password){safe.setAttribute('href',url.href);}
+					}catch(ignore){}
+					if(node.getAttribute('target')==='_blank'&&safe.hasAttribute('href')){
+						safe.target='_blank';safe.rel='noopener noreferrer';
+					}
+				}
+				copy(node,safe);target.appendChild(safe);
+			});
+		}
+		copy(template.content,result);
+		return result;
 	}
-	function remove(el){if(!el||!el.parentNode)return;el.classList.remove('is-visible');setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},180);}
-	function error(xhr,thrown){var text=(thrown||'Error')+(xhr&&xhr.statusText?' '+xhr.statusText:'');toast('danger',$('<div>').text(text).html());}
+	function toast(type,html,options){
+		options=options||{};
+		type=['success','danger','warning','info'].indexOf(type)!==-1?type:'info';
+		var content=messageContent(html);
+		var normalized=content.textContent.replace(/\s+/g,' ').trim();
+		var toastKey=type+'|'+normalized;
+		var now=Date.now();
+		if(toastKey===lastToastKey&&now-lastToastAt<1400)return;
+		lastToastKey=toastKey;lastToastAt=now;
+		var el=document.createElement('div');
+		el.className='ccp-toast ccp-toast-'+type+(options.cart?' ccp-toast-cart':'');
+		var icon=type==='success'?'fa-check-circle':(type==='danger'?'fa-exclamation-circle':(type==='warning'?'fa-exclamation-triangle':'fa-info-circle'));
+		var symbol=document.createElement('i');symbol.className='fa '+icon;
+		var message=document.createElement('div');message.className='ccp-toast-text';message.appendChild(content);
+		var close=document.createElement('button');close.type='button';close.className='ccp-toast-close';close.setAttribute('aria-label',(window.CodeCartI18n||{}).ui_close||'Close');close.textContent='\u00d7';
+		el.appendChild(symbol);el.appendChild(message);el.appendChild(close);
+		var container=host();
+		container.appendChild(el);
+		if(options.cart){container.classList.add('ccp-cart-toast-active');}
+		requestAnimationFrame(function(){el.classList.add('is-visible');});
+		var timer=setTimeout(function(){remove(el);},options.duration>0?options.duration:4200);
+		close.addEventListener('click',function(){clearTimeout(timer);remove(el);});
+	}
+	function remove(el){if(!el||!el.parentNode)return;el.classList.remove('is-visible');setTimeout(function(){var parent=el.parentNode;if(parent){parent.removeChild(el);if(!parent.querySelector('.ccp-toast-cart')){parent.classList.remove('ccp-cart-toast-active');}}},180);}
+	function serverMessage(xhr){
+		var json=xhr&&xhr.responseJSON;
+		if(!json&&xhr&&xhr.responseText){try{json=JSON.parse(xhr.responseText);}catch(e){json=null;}}
+		if(!json){return '';}
+		var value=json.error!==undefined?json.error:json.message;
+		if(value&&typeof value==='object'){
+			if(typeof value.warning==='string'){return value.warning;}
+			for(var key in value){if(Object.prototype.hasOwnProperty.call(value,key)&&typeof value[key]==='string'){return value[key];}}
+			return '';
+		}
+		return typeof value==='string'?value:'';
+	}
+	function error(xhr,thrown){
+		// A failed request never reaches the success handler that restores the button.
+		$('.btn:disabled').each(function(){var $button=$(this);if($button.data('resetText')!==undefined){$button.button('reset');}});
+		var message=serverMessage(xhr);
+		if(!message){
+			var lang=(document.documentElement.getAttribute('lang')||'en').toLowerCase(),busy=xhr&&xhr.status===429,ui=window.CodeCartI18n||{};
+			message=busy?ui.ui_request_busy:ui.ui_request_failed;
+			if(!message){
+				if(lang.indexOf('ru')===0){message=busy?'Слишком много запросов. Попробуйте немного позже.':'Не удалось выполнить запрос. Попробуйте ещё раз.';}
+				else{message=busy?'Too many requests. Please try again a little later.':'The request could not be completed. Please try again.';}
+			}
+		}
+		toast('danger',message);
+	}
 	function convertAlerts(scope){
 		var $scope=scope?$(scope):$(document);
 		var $alerts=$scope.find('.alert-dismissible');
@@ -188,14 +252,14 @@ $(document).ready(function() {
 		if (input.value !== clean) { input.value = clean; }
 	}
 	$(document).on('focus', 'input[name="telephone"], input[name*="telephone"], input[type="tel"]', function() {
-		$(this).attr({'inputmode':'tel','autocomplete':'tel','pattern':'\\+?[0-9()\\s-]*'});
+		$(this).attr({'inputmode':'tel','autocomplete':'tel','pattern':'\\+?[0-9\\s\\(\\)\\-]*'});
 	}).on('input paste', 'input[name="telephone"], input[name*="telephone"], input[type="tel"]', function() {
 		var input = this; window.setTimeout(function(){ sanitizePhoneField(input); }, 0);
 	}).on('keydown', 'input[name="telephone"], input[name*="telephone"], input[type="tel"]', function(e) {
 		if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) { return; }
 		if (!/[0-9()\-\s]/.test(e.key) && !(e.key === '+' && this.selectionStart === 0 && String(this.value || '').indexOf('+') === -1)) { e.preventDefault(); }
 	});
-	$('input[name="telephone"], input[name*="telephone"], input[type="tel"]').attr({'inputmode':'tel','autocomplete':'tel','pattern':'\\+?[0-9()\\s-]*'});
+	$('input[name="telephone"], input[name*="telephone"], input[type="tel"]').attr({'inputmode':'tel','autocomplete':'tel','pattern':'\\+?[0-9\\s\\(\\)\\-]*'});
 
 	// Currency
 	$('#form-currency .currency-select').on('click', function(e) {
@@ -214,6 +278,266 @@ $(document).ready(function() {
 
 		$('#form-language').submit();
 	});
+
+	/* Search suggestions: combobox with a listbox of products and categories. */
+	(function() {
+		var $wrap = $('.ccp-search');
+		var $input = $wrap.find('#search input[name=\'search\']');
+		var $list = $('#ccp-suggest-list');
+		var $status = $('#ccp-suggest-status');
+		var endpoint = $wrap.attr('data-suggest-url');
+
+		if (!$wrap.length || !$input.length || !$list.length || !endpoint) {
+			return;
+		}
+
+		var DELAY = 250;
+		var timer = 0;
+		var request = null;
+		var serial = 0;
+		var blockedUntil = 0;
+		var cache = {};
+		var cacheSize = 0;
+
+		function items() {
+			return $list.find('[role=option]');
+		}
+
+		function close() {
+			clearTimeout(timer);
+			serial++;
+			if (request) {
+				request.abort();
+				request = null;
+			}
+			$list.prop('hidden', true).empty();
+			$input.attr('aria-expanded', 'false').removeAttr('aria-activedescendant');
+		}
+
+		function activate(index) {
+			var $items = items();
+			$items.removeClass('is-active').attr('aria-selected', 'false');
+			if (index < 0 || index >= $items.length) {
+				$input.removeAttr('aria-activedescendant');
+				return;
+			}
+			var item = $items.eq(index).addClass('is-active').attr('aria-selected', 'true')[0];
+			$input.attr('aria-activedescendant', item.id);
+			if (item.scrollIntoView) {
+				item.scrollIntoView({block: 'nearest'});
+			}
+		}
+
+		function activeIndex() {
+			return items().index($list.find('.is-active'));
+		}
+
+		function element(tag, className, text) {
+			var node = document.createElement(tag);
+			if (className) {
+				node.className = className;
+			}
+			if (text !== undefined) {
+				node.textContent = text;
+			}
+			return node;
+		}
+
+		function group(heading, id, nodes) {
+			var box = element('div');
+			box.setAttribute('role', 'group');
+			box.setAttribute('aria-labelledby', id);
+			var title = element('div', 'ccp-suggest-heading', heading);
+			title.id = id;
+			title.setAttribute('role', 'presentation');
+			box.appendChild(title);
+			nodes.forEach(function(node) {
+				box.appendChild(node);
+			});
+			return box;
+		}
+
+		function option(href, number) {
+			var link = element('a', 'ccp-suggest-item');
+			link.href = href;
+			link.id = 'ccp-suggest-option-' + number;
+			link.setAttribute('role', 'option');
+			link.setAttribute('aria-selected', 'false');
+			return link;
+		}
+
+		function render(data) {
+			var products = data.products || [];
+			var categories = data.categories || [];
+			var number = 0;
+
+			$list.empty();
+			$status.text(data.status || '');
+
+			if (!products.length && !categories.length) {
+				$list.prop('hidden', true);
+				$input.attr('aria-expanded', 'false').removeAttr('aria-activedescendant');
+				return;
+			}
+
+			if (data.notice) {
+				$list.append(element('div', 'ccp-suggest-notice', data.notice));
+			}
+
+			if (products.length) {
+				$list.append(group(data.text_products, 'ccp-suggest-products', products.map(function(product) {
+					var link = option(product.href, number++);
+					var image = element('img', 'ccp-suggest-thumb');
+					image.src = product.thumb;
+					image.alt = '';
+					image.width = data.image_width;
+					image.height = data.image_height;
+					image.loading = 'lazy';
+					link.appendChild(image);
+					link.appendChild(element('span', 'ccp-suggest-name', product.name));
+					if (product.price !== false) {
+						var price = element('span', 'ccp-suggest-price');
+						if (product.special !== false) {
+							price.appendChild(element('s', '', product.price));
+							price.appendChild(document.createTextNode(product.special));
+						} else {
+							price.textContent = product.price;
+						}
+						link.appendChild(price);
+					}
+					return link;
+				})));
+			}
+
+			if (categories.length) {
+				$list.append(group(data.text_categories, 'ccp-suggest-categories', categories.map(function(category) {
+					var link = option(category.href, number++);
+					link.appendChild(element('span', 'ccp-suggest-name', category.name));
+					return link;
+				})));
+			}
+
+			var all = option(data.all_href, number);
+			all.className += ' ccp-suggest-all';
+			all.appendChild(element('span', 'ccp-suggest-name', data.all_text));
+			$list.append(all);
+
+			$list.prop('hidden', false).scrollTop(0);
+			$input.attr('aria-expanded', 'true').removeAttr('aria-activedescendant');
+		}
+
+		function load(query) {
+			var id = ++serial;
+
+			if (request) {
+				request.abort();
+				request = null;
+			}
+
+			if (cache[query]) {
+				render(cache[query]);
+				return;
+			}
+
+			request = $.ajax({
+				url: endpoint + (endpoint.indexOf('?') === -1 ? '?' : '&') + 'q=' + encodeURIComponent(query),
+				dataType: 'json',
+				global: false,
+				timeout: 6000
+			}).done(function(data) {
+				if (id !== serial) {
+					return;
+				}
+				if (cacheSize >= 40) {
+					cache = {};
+					cacheSize = 0;
+				}
+				cache[query] = data;
+				cacheSize++;
+				render(data);
+			}).fail(function(xhr, state) {
+				if (state === 'abort') {
+					return;
+				}
+				if (xhr.status === 429) {
+					blockedUntil = Date.now() + (parseInt(xhr.getResponseHeader('Retry-After'), 10) || 60) * 1000;
+				}
+				if (id === serial) {
+					close();
+				}
+			}).always(function() {
+				if (id === serial) {
+					request = null;
+				}
+			});
+		}
+
+		$input.on('input', function() {
+			var query = String($input.val()).trim();
+
+			clearTimeout(timer);
+
+			if (query.length < 2) {
+				close();
+				return;
+			}
+
+			if (Date.now() < blockedUntil) {
+				return;
+			}
+
+			timer = setTimeout(function() {
+				load(query);
+			}, DELAY);
+		});
+
+		$input.on('keydown', function(e) {
+			var open = !$list.prop('hidden');
+			var count = items().length;
+			var index = activeIndex();
+
+			if (e.key === 'Escape' || e.key === 'Esc') {
+				if (open) {
+					close();
+					e.preventDefault();
+				}
+			} else if ((e.key === 'ArrowDown' || e.key === 'Down') && open && count) {
+				e.preventDefault();
+				activate(index + 1 >= count ? 0 : index + 1);
+			} else if ((e.key === 'ArrowUp' || e.key === 'Up') && open && count) {
+				e.preventDefault();
+				activate(index <= 0 ? count - 1 : index - 1);
+			} else if (e.key === 'Enter' && open && index > -1) {
+				e.preventDefault();
+				e.stopImmediatePropagation();
+				window.location.href = items().eq(index).attr('href');
+			} else if (e.key === 'Tab') {
+				close();
+			}
+		});
+
+		$input.on('blur', function() {
+			setTimeout(function() {
+				if (!$wrap.has(document.activeElement).length) {
+					close();
+				}
+			}, 120);
+		});
+
+		$list.on('mousedown', function(e) {
+			e.preventDefault();
+		});
+
+		$list.on('mouseover', '[role=option]', function() {
+			activate(items().index(this));
+		});
+
+		$(document).on('click', function(e) {
+			if (!$wrap.has(e.target).length) {
+				close();
+			}
+		});
+	})();
 
 	/* Search */
 	$('#search input[name=\'search\']').parent().find('button').on('click', function() {
@@ -542,8 +866,8 @@ var cart = {
 
 				if (json['success']) {
 					if (window.CodeCartCartUI) { window.CodeCartCartUI.markProduct(product_id); }
-					window.CodeCartUI.toast('success', json['success']);
-				if (window.CodeCartCartUI) { window.CodeCartCartUI.updateTotal(json['total']); window.CodeCartCartUI.refreshHeaderCart(); }
+					window.CodeCartUI.toast('success', json['success'], {cart:true, duration:2000});
+				if (window.CodeCartCartUI) { window.CodeCartCartUI.updateTotal(json['total']); }
 
 
 					if (window.CodeCartCartUI) { window.CodeCartCartUI.reloadDropdown(); } else { $('#cart > ul').load('index.php?route=common/cart/info ul li'); }
@@ -664,7 +988,7 @@ var wishlist = {
 					window.CodeCartUI.toast('success', json['success']);
 				}
 
-				$('#wishlist-total span').html(json['total']);
+				$('#wishlist-total span').text(json['total']);
 				$('#wishlist-total').attr('title', json['total']);
 
 			},
@@ -691,7 +1015,7 @@ var compare = {
 				if (json['success']) {
 					window.CodeCartUI.toast('success', json['success']);
 
-					$('#compare-total').html(json['total']);
+					$('#compare-total').text(json['total']);
 
 				}
 			},
@@ -718,12 +1042,12 @@ $(document).delegate('.agree', 'click', function(e) {
 		type: 'get',
 		dataType: 'html',
 		success: function(data) {
-			html  = '<div id="modal-agree" class="modal">';
+			var html  = '<div id="modal-agree" class="modal">';
 			html += '  <div class="modal-dialog">';
 			html += '    <div class="modal-content">';
 			html += '      <div class="modal-header">';
 			html += '        <button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>';
-			html += '        <h4 class="modal-title">' + $(element).text() + '</h4>';
+			html += '        <h4 class="modal-title"></h4>';
 			html += '      </div>';
 			html += '      <div class="modal-body">' + data + '</div>';
 			html += '    </div>';
@@ -732,7 +1056,8 @@ $(document).delegate('.agree', 'click', function(e) {
 
 			$('body').append(html);
 
-			$('#modal-agree').modal('show');
+			$('#modal-agree .modal-title').text($(element).text());
+            $('#modal-agree').modal('show');
 		}
 	});
 });
@@ -742,7 +1067,7 @@ $(document).delegate('.agree', 'click', function(e) {
 	$.fn.autocomplete = function(option) {
 		return this.each(function() {
 			this.timer = null;
-			this.items = new Array();
+			this.items = Object.create(null);
 
 			$.extend(this, option);
 
@@ -776,7 +1101,7 @@ $(document).delegate('.agree', 'click', function(e) {
 			this.click = function(event) {
 				event.preventDefault();
 
-				value = $(event.target).parent().attr('data-value');
+				var value = $(event.target).closest('li').attr('data-value');
 
 				if (value && this.items[value]) {
 					this.select(this.items[value]);
@@ -811,51 +1136,40 @@ $(document).delegate('.agree', 'click', function(e) {
 
 			// Response
 			this.response = function(json) {
-				html = '';
+                var menu = document.createDocumentFragment();
+                var categories = Object.create(null);
+                var order = [];
+                var items = this.items = Object.create(null);
+                function append(item, grouped) {
+                    var li = document.createElement('li');
+                    var link = document.createElement('a');
+                    li.setAttribute('data-value', String(item.value));
+                    link.setAttribute('href', '#');
+                    link.textContent = (grouped ? '\u00a0\u00a0\u00a0' : '') + String(item.label == null ? '' : item.label);
+                    li.appendChild(link);
+                    menu.appendChild(li);
+                }
+                (Array.isArray(json) ? json : []).forEach(function(item) {
+                    if (!item || item.value == null) { return; }
+                    items[String(item.value)] = item;
+                    if (!item.category) { append(item, false); return; }
+                    var key = String(item.category);
+                    if (!categories[key]) { categories[key] = []; order.push(key); }
+                    categories[key].push(item);
+                });
+                order.forEach(function(key) {
+                    var header = document.createElement('li');
+                    header.className = 'dropdown-header';
+                    header.textContent = key;
+                    menu.appendChild(header);
+                    categories[key].forEach(function(item) { append(item, true); });
+                });
+                var dropdown = $(this).siblings('ul.dropdown-menu')[0];
+                if (!dropdown) { return; }
+                dropdown.replaceChildren(menu);
+                if (dropdown.childNodes.length) { this.show(); } else { this.hide(); }
+            }
 
-				if (json.length) {
-					for (i = 0; i < json.length; i++) {
-						this.items[json[i]['value']] = json[i];
-					}
-
-					for (i = 0; i < json.length; i++) {
-						if (!json[i]['category']) {
-							html += '<li data-value="' + json[i]['value'] + '"><a href="#">' + json[i]['label'] + '</a></li>';
-						}
-					}
-
-					// Get all the ones with a categories
-					var category = new Array();
-
-					for (i = 0; i < json.length; i++) {
-						if (json[i]['category']) {
-							if (!category[json[i]['category']]) {
-								category[json[i]['category']] = new Array();
-								category[json[i]['category']]['name'] = json[i]['category'];
-								category[json[i]['category']]['item'] = new Array();
-							}
-
-							category[json[i]['category']]['item'].push(json[i]);
-						}
-					}
-
-					for (i in category) {
-						html += '<li class="dropdown-header">' + category[i]['name'] + '</li>';
-
-						for (j = 0; j < category[i]['item'].length; j++) {
-							html += '<li data-value="' + category[i]['item'][j]['value'] + '"><a href="#">&nbsp;&nbsp;&nbsp;' + category[i]['item'][j]['label'] + '</a></li>';
-						}
-					}
-				}
-
-				if (html) {
-					this.show();
-				} else {
-					this.hide();
-				}
-
-				$(this).siblings('ul.dropdown-menu').html(html);
-			}
 
 			$(this).after('<ul class="dropdown-menu"></ul>');
 			$(this).siblings('ul.dropdown-menu').delegate('a', 'click', $.proxy(this.click, this));
@@ -885,9 +1199,9 @@ $(document).delegate('.agree', 'click', function(e) {
 /* CodeCart PRO telephone input guard: one leading "+", digits, spaces, hyphens and parentheses. */
 (function($){
 'use strict';
-var allowed=/^\+?[0-9()\s-]*$/;
-function clean(v){v=String(v||'');var plus=/^\s*\+/.test(v);v=v.replace(/[^0-9()\s-]/g,'');return plus?'+'+v.replace(/^\s+/,''):v;}
-$(document).on('focus','input[type="tel"],input[name*="telephone"]',function(){$(this).attr({'inputmode':'tel','autocomplete':'tel','pattern':'\\+?[0-9()\\s-]*'});});
+var allowed=/^\+?[0-9()\s\-]*$/;
+function clean(v){v=String(v||'');var plus=/^\s*\+/.test(v);v=v.replace(/[^0-9()\s\-]/g,'');return plus?'+'+v.replace(/^\s+/,''):v;}
+$(document).on('focus','input[type="tel"],input[name*="telephone"]',function(){$(this).attr({'inputmode':'tel','autocomplete':'tel','pattern':'\\+?[0-9\\s\\(\\)\\-]*'});});
 $(document).on('input','input[type="tel"],input[name*="telephone"]',function(){var v=String(this.value||'');if(!allowed.test(v)){this.value=clean(v);}});
 $(document).on('paste','input[type="tel"],input[name*="telephone"]',function(e){var t=(e.originalEvent||e).clipboardData;if(t){var v=t.getData('text');if(!allowed.test(v)){e.preventDefault();document.execCommand('insertText',false,clean(v));}}});
 })(window.jQuery);

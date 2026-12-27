@@ -8,11 +8,33 @@ class ControllerSettingSetting extends Controller {
 		$this->document->setTitle($this->language->get('heading_title'));
 
 		$this->load->model('setting/setting');
+		$theme_default = $this->model_setting_setting->getSetting('theme_default', 0);
+		$use_codecart_titles = $this->config->get('config_theme') === 'codecart';
+		$h1_prefix = $use_codecart_titles ? 'theme_codecart_' : 'theme_default_';
+		$h1_settings = $use_codecart_titles ? $this->model_setting_setting->getSetting('theme_codecart', 0) : $theme_default;
+		$h1 = \CodeCart\Core\StorefrontH1Colors::fromSettings($h1_settings, $h1_prefix, $this->request->post);
+
+        if ($this->request->server['REQUEST_METHOD'] == 'POST') {
+            $this->load->model('localisation/language');
+            $languages = $this->model_localisation_language->getLanguages();
+            $this->request->post = \CodeCart\Core\HomeSeo::prepareTabPost($this->request->post, $languages, (string)$this->config->get('config_language'), $this->config->get('config_home_meta_localized'));
+            $store_info = $this->model_setting_setting->getSetting('config', 0);
+            $this->request->post = \CodeCart\Core\StoreLocale::preparePost($this->request->post, $languages, (string)$this->config->get('config_language'), $store_info, $this->config->get('config_store_localized'), DIR_IMAGE);
+        }
 
 		if (($this->request->server['REQUEST_METHOD'] == 'POST') && $this->validate()) {
-			// Single built-in editor: local Summernote with its native plain Code View. Keep config_editor for legacy compatibility.
+			// Keep the legacy config_editor key for extension compatibility; the native loader has a separate selector.
 			$this->request->post['config_editor'] = 'summernote';
 			$this->request->post['codecart_internal_linking_status'] = !empty($this->request->post['codecart_internal_linking_status']) ? 1 : 0;
+			$this->request->post['config_codecart_quick_price_edit'] = !empty($this->request->post['config_codecart_quick_price_edit']) ? 1 : 0;
+			$this->request->post['config_codecart_admin_motion'] = in_array((string)($this->request->post['config_codecart_admin_motion'] ?? '1'), array('0', 'off'), true) ? '0' : '1';
+			$this->request->post['config_codecart_workbox_status'] = !empty($this->request->post['config_codecart_workbox_status']) ? 1 : 0;
+			$this->request->post['config_codecart_pwa_status'] = !empty($this->request->post['config_codecart_pwa_status']) ? 1 : 0;
+			$this->request->post['config_codecart_pwa_icon'] = $this->normalizeCodecartPwaIcon($this->request->post['config_codecart_pwa_icon'] ?? '');
+			$promptDays = (int)($this->request->post['config_codecart_pwa_prompt_days'] ?? 7);
+			$this->request->post['config_codecart_pwa_prompt_days'] = in_array($promptDays, array(1, 3, 7, 14, 30), true) ? $promptDays : 7;
+			$this->request->post['config_codecart_pwa_used'] = ((int)$this->config->get('config_codecart_pwa_used') === 1 || $this->request->post['config_codecart_pwa_status'] === 1) ? 1 : 0;
+			$this->request->post['config_codecart_workbox_used'] = ((int)$this->config->get('config_codecart_workbox_used') === 1 || $this->request->post['config_codecart_workbox_status'] === 1) ? 1 : 0;
 			foreach (array(
 				'config_admin_accent_color' => '#0b6fd3',
 				'config_admin_sidebar_color' => '#1f2937',
@@ -87,6 +109,9 @@ class ControllerSettingSetting extends Controller {
 				$this->request->post['config_seo_url'] = 1;
 			}
 
+			require_once(DIR_SYSTEM . 'library/codecart/merchant_schema.php');
+			$this->request->post = array_merge($this->request->post, CodeCartMerchantSchema::clean($this->request->post));
+			$this->request->post['config_codecart_schema_store_id'] = 0;
 			$this->request->post['config_codecart_structured_data_status'] = !empty($this->request->post['config_codecart_structured_data_status']) ? 1 : 0;
 			$this->request->post['config_cookie_consent_status'] = !empty($this->request->post['config_cookie_consent_status']) ? 1 : 0;
 			$this->request->post['config_cookie_consent_days'] = max(30, min(365, (int)($this->request->post['config_cookie_consent_days'] ?? 180)));
@@ -102,7 +127,60 @@ class ControllerSettingSetting extends Controller {
 			$cookie_custom_icon = str_replace(array('..\\','../','\\'), array('','','/'), $cookie_custom_icon);
 			$this->request->post['config_cookie_consent_custom_icon'] = ($cookie_custom_icon !== '' && is_file(DIR_IMAGE . $cookie_custom_icon)) ? $cookie_custom_icon : '';
 
-			$this->model_setting_setting->editSetting('config', $this->request->post);
+
+            // Audit is opt-in. Create its table before storing the enabled flag.
+            $this->request->post['config_mail_audit_status'] = !empty($this->request->post['config_mail_audit_status']) ? 1 : 0;
+            $selectorInput = strtolower(trim((string)($this->request->post['config_mail_dkim_selector'] ?? 'default')));
+            $selectors = preg_split('/[\s,;]+/', $selectorInput, -1, PREG_SPLIT_NO_EMPTY);
+            $cleanSelectors = array();
+            foreach ((array)$selectors as $selector) {
+                if (preg_match('/^[a-z0-9][a-z0-9_-]{0,62}$/', $selector)) {
+                    $cleanSelectors[$selector] = $selector;
+                }
+                if (count($cleanSelectors) >= 5) { break; }
+            }
+            $this->request->post['config_mail_dkim_selector'] = $cleanSelectors ? implode(', ', $cleanSelectors) : 'default';
+            if ($this->request->post['config_mail_audit_status']) {
+                \CodeCart\Core\MailAudit::install($this->db);
+            }
+			// Native BlackBox configuration: keep the secret out of the rendered form.
+			$bbKey = $this->request->post['config_blackbox_api_key'] ?? '';
+			$bbKey = is_string($bbKey) ? trim($bbKey) : '';
+			$oldKey = (string)$this->config->get('config_blackbox_api_key');
+			if ($bbKey === '' || strlen($bbKey) > 512 || preg_match('/[\x00-\x1f\x7f]/', $bbKey)) {
+				$bbKey = $oldKey;
+			}
+			$this->request->post['config_blackbox_api_key'] = $bbKey;
+			$this->request->post['config_blackbox_status'] = !empty($this->request->post['config_blackbox_status']) && $bbKey !== '' ? 1 : 0;
+			$this->request->post['config_blackbox_cache_days'] = max(1, min(30, (int)($this->request->post['config_blackbox_cache_days'] ?? 7)));
+			$this->request->post['config_blackbox_threshold'] = max(1, min(100, (int)($this->request->post['config_blackbox_threshold'] ?? 3)));
+			$this->request->post['config_blackbox_auto'] = $this->request->post['config_blackbox_status'] && !empty($this->request->post['config_blackbox_auto']) ? 1 : 0;
+			$bbSecret = (string)$this->config->get('config_blackbox_cache_secret');
+			if ($this->request->post['config_blackbox_status'] && (strlen($bbSecret) < 32 || $oldKey !== $bbKey)) {
+				$bbSecret = bin2hex(random_bytes(32));
+			}
+			$this->request->post['config_blackbox_cache_secret'] = $bbSecret;
+			if ($this->request->post['config_blackbox_status']) {
+				$this->load->model('sale/blackbox');
+				$this->model_sale_blackbox->install();
+				if ($this->request->post['config_blackbox_auto'] && (!$this->config->get('config_blackbox_auto') || $oldKey !== $bbKey)) {
+					$this->model_sale_blackbox->resetAutomaticCursor();
+				}
+			}
+			// Server Cron only: no external requests on storefront visits.
+			if ($this->request->post['config_blackbox_auto'] || $this->config->get('config_blackbox_auto')) {
+				$bbScheduler = new \CodeCart\Core\Scheduler($this->registry);
+				if ($this->request->post['config_blackbox_auto']) {
+					$bbScheduler->register('core.blackbox.check', 'cron/blackbox', 300, true);
+				} else {
+					$bbScheduler->unregister('core.blackbox.check');
+				}
+			}
+			$paginationMode=$this->request->post['config_seo_pagination_mode']??$this->config->get('config_seo_pagination_mode');
+            $this->request->post['config_seo_pagination_mode']=in_array($paginationMode,array('404','301','legacy'),true)?$paginationMode:'404';
+            $this->load->model('localisation/language');
+            $this->request->post['config_home_meta_localized'] = \CodeCart\Core\HomeSeo::sanitize($this->request->post['config_home_meta_localized'] ?? null, $this->config->get('config_home_meta_localized'), array_column($this->model_localisation_language->getLanguages(), 'language_id'));
+            $this->model_setting_setting->editSetting('config', $this->request->post);
 
 			// codecart_* values intentionally use a shared code namespace. Persist them one-by-one: editSetting()
 			// is destructive and only keeps keys beginning with the code itself.
@@ -111,7 +189,6 @@ class ControllerSettingSetting extends Controller {
 			if (!in_array($cache_engine, array('file','apcu','memcached','redis'), true)) { $cache_engine = 'file'; }
 			$this->model_setting_setting->setSettingValue('codecart_core', 'codecart_cache_engine', $cache_engine, 0);
 
-			$theme_default = $this->model_setting_setting->getSetting('theme_default', 0);
 			$theme_default['theme_default_accent_color'] = $this->request->post['theme_default_accent_color'];
 			$theme_default['theme_default_accent_hover'] = $this->request->post['theme_default_accent_hover'];
 			$theme_default['theme_default_button_color'] = $this->request->post['theme_default_button_color'];
@@ -133,7 +210,18 @@ class ControllerSettingSetting extends Controller {
 			$theme_default['theme_default_footer_text_color'] = $this->request->post['theme_default_footer_text_color'];
 			$theme_default['theme_default_footer_link_color'] = $this->request->post['theme_default_footer_link_color'];
 			$theme_default['theme_default_footer_heading_color'] = $this->request->post['theme_default_footer_heading_color'];
+			if (!$use_codecart_titles) {
+				$theme_default['theme_default_h1_color'] = $h1['light'] !== '' ? $h1['light'] : '#273142';
+				$theme_default['theme_default_h1_light_color'] = $h1['light'];
+				$theme_default['theme_default_h1_dark_color'] = $h1['dark'];
+			}
 			$this->model_setting_setting->editSetting('theme_default', $theme_default, 0);
+
+			if ($use_codecart_titles) {
+				$this->model_setting_setting->setSettingValue('theme_codecart', 'theme_codecart_h1_color', $h1['light'] !== '' ? $h1['light'] : '#273142', 0);
+				$this->model_setting_setting->setSettingValue('theme_codecart', 'theme_codecart_h1_light_color', $h1['light'], 0);
+				$this->model_setting_setting->setSettingValue('theme_codecart', 'theme_codecart_h1_dark_color', $h1['dark'], 0);
+			}
 
 //			if ($this->config->get('config_currency_auto')) {
 //				$this->load->model('localisation/currency');
@@ -290,9 +378,22 @@ class ControllerSettingSetting extends Controller {
 		$data['action'] = $this->url->link('setting/setting', 'user_token=' . $this->session->data['user_token'], true);
 		$allowed_tabs = array('general','store','local','option','image','mail','appearance','server','seopro');
 		$data['active_tab'] = isset($this->request->post['active_tab']) && in_array((string)$this->request->post['active_tab'], $allowed_tabs, true) ? (string)$this->request->post['active_tab'] : (isset($this->request->get['tab']) && in_array((string)$this->request->get['tab'], $allowed_tabs, true) ? (string)$this->request->get['tab'] : 'general');
+		if (!empty($this->error['meta_title'])) { $data['active_tab'] = 'general'; }
+		elseif (!empty($this->error['name']) || !empty($this->error['owner']) || !empty($this->error['address'])) { $data['active_tab'] = 'store'; }
 
 		$data['cancel'] = $this->url->link('setting/store', 'user_token=' . $this->session->data['user_token'], true);
 
+        $data['config_mail_audit_status'] = isset($this->request->post['config_mail_audit_status'])
+            ? (int)$this->request->post['config_mail_audit_status']
+            : (int)$this->config->get('config_mail_audit_status');
+        $data['config_mail_dkim_selector'] = isset($this->request->post['config_mail_dkim_selector'])
+            ? (string)$this->request->post['config_mail_dkim_selector']
+            : ($this->config->get('config_mail_dkim_selector') ?: 'default');
+        $data['mail_audit_list_url'] = $this->url->link('setting/setting/mailAuditList', 'user_token=' . $this->session->data['user_token'], true);
+        $data['mail_audit_clear_url'] = $this->url->link('setting/setting/mailAuditClear', 'user_token=' . $this->session->data['user_token'], true);
+		$data['mail_audit_repair_url'] = $this->url->link('setting/setting/mailAuditRepair', 'user_token=' . $this->session->data['user_token'], true);
+        $data['mail_audit_dns_url'] = $this->url->link('setting/setting/mailAuditDns', 'user_token=' . $this->session->data['user_token'], true);
+        $data['mail_audit_test_url'] = $this->url->link('setting/setting/mailAuditTest', 'user_token=' . $this->session->data['user_token'], true);
 		$data['user_token'] = $this->session->data['user_token'];
 
 		if (isset($this->request->post['config_meta_title'])) {
@@ -343,6 +444,14 @@ class ControllerSettingSetting extends Controller {
 			);
 		}
 			
+		$motionSetting = isset($this->request->post['config_codecart_admin_motion'])
+			? $this->request->post['config_codecart_admin_motion']
+			: $this->config->get('config_codecart_admin_motion');
+		$data['config_codecart_admin_motion'] = !in_array((string)$motionSetting, array('0', 'off'), true);
+		foreach (array('entry_codecart_admin_motion', 'help_codecart_admin_motion', 'text_codecart_motion_balanced', 'text_codecart_motion_off') as $motionKey) {
+			$data[$motionKey] = $this->language->get($motionKey);
+		}
+
 		foreach (array(
 			'config_admin_accent_color' => '#0b6fd3',
 			'config_admin_sidebar_color' => '#1f2937',
@@ -359,7 +468,6 @@ class ControllerSettingSetting extends Controller {
 		}
 
 
-		$theme_default = $this->model_setting_setting->getSetting('theme_default', 0);
 		foreach (array(
 			'theme_default_accent_color' => '#0b6fd3',
 			'theme_default_accent_hover' => '#095eb4',
@@ -391,6 +499,9 @@ class ControllerSettingSetting extends Controller {
 				$data[$color_key] = $color_default;
 			}
 		}
+		$data['storefront_h1_colors'] = $h1;
+		$data['storefront_h1_prefix'] = $h1_prefix;
+		$data['storefront_h1_dark_default'] = \CodeCart\Core\StorefrontH1Colors::DARK_DEFAULT;
 
 		if (isset($this->request->post['config_layout_id'])) {
 			$data['config_layout_id'] = $this->request->post['config_layout_id'];
@@ -543,6 +654,15 @@ class ControllerSettingSetting extends Controller {
 		$this->load->model('localisation/language');
 
 		$data['languages'] = $this->model_localisation_language->getLanguages();
+		$data['home_meta_default_id'] = \CodeCart\Core\HomeSeo::defaultLanguageId($data['languages'], (string)$data['config_language']);
+		$data['config_home_meta_localized'] = \CodeCart\Core\HomeSeo::formRows($this->request->post['config_home_meta_localized'] ?? null, $this->config->get('config_home_meta_localized'), $data['languages'], (string)$data['config_language'], $data);
+		foreach ($data['config_home_meta_localized'] as &$row) {
+			foreach ($row as &$value) { $value = html_entity_decode($value, ENT_QUOTES, 'UTF-8'); }
+			unset($value);
+		}
+		unset($row);
+		$data['text_home_meta_localized'] = $this->language->get('text_home_meta_localized');
+		$data['help_home_meta_localized'] = $this->language->get('help_home_meta_localized');
 
 		if (isset($this->request->post['config_admin_language'])) {
 			$data['config_admin_language'] = $this->request->post['config_admin_language'];
@@ -631,6 +751,8 @@ class ControllerSettingSetting extends Controller {
 		} else {
             $data['config_limit_autocomplete'] = 5;
         }
+
+		$data['config_codecart_quick_price_edit'] = isset($this->request->post['config_codecart_quick_price_edit']) ? (int)$this->request->post['config_codecart_quick_price_edit'] : ($this->config->has('config_codecart_quick_price_edit') ? (int)$this->config->get('config_codecart_quick_price_edit') : 1);
 
 		if (isset($this->request->post['config_product_count'])) {
 			$data['config_product_count'] = $this->request->post['config_product_count'];
@@ -788,6 +910,14 @@ class ControllerSettingSetting extends Controller {
 		} else {
 			$data['config_checkout_guest'] = $this->config->get('config_checkout_guest');
 		}
+
+		// Render the stored or submitted route on GET and validation failures as well.
+		$checkoutRouteInput = $this->request->post['config_codecart_checkout_route'] ?? $this->config->get('config_codecart_checkout_route');
+		$data['config_codecart_checkout_route'] = is_scalar($checkoutRouteInput) ? (string)$checkoutRouteInput : '';
+		$data['entry_codecart_checkout_route'] = $this->language->get('entry_codecart_checkout_route');
+		$data['help_codecart_checkout_route'] = $this->language->get('help_codecart_checkout_route');
+		$data['text_codecart_checkout_route_auto'] = $this->language->get('text_codecart_checkout_route_auto');
+		$data['error_codecart_checkout_route'] = $this->error['checkout_route'] ?? '';
 
 		$checkout_fields = array('firstname', 'lastname', 'email', 'telephone', 'company', 'address_1', 'address_2', 'city', 'postcode', 'country', 'zone');
 		$data['checkout_field_modes'] = array();
@@ -1052,6 +1182,28 @@ class ControllerSettingSetting extends Controller {
 			$data['logo'] = $this->model_tool_image->resize('no_image.webp', 100, 100);
 		}
 
+        $data['config_store_localized'] = \CodeCart\Core\StoreLocale::formRows($this->request->post['config_store_localized'] ?? $this->config->get('config_store_localized'), $data['languages'], (string)$data['config_language'], $data, DIR_IMAGE);
+        foreach ($data['config_store_localized'] as &$row) {
+            $logo_path = $row['logo'] ?? '';
+            $row['logo_thumb'] = $logo_path !== '' ? ($this->model_tool_image->resize($logo_path, 100, 100) ?: $data['placeholder']) : $data['placeholder'];
+            foreach (array('name','owner','address','open','comment') as $field) {
+                if (isset($row[$field])) { $row[$field] = html_entity_decode($row[$field], ENT_QUOTES, 'UTF-8'); }
+            }
+        }
+        unset($row);
+        $data['help_store_localized'] = $this->language->get('help_store_localized');
+
+		// PWA icon is independent of the browser favicon. Empty means use config_icon.
+		$pwaIcon = $this->normalizeCodecartPwaIcon(isset($this->request->post['config_codecart_pwa_icon'])
+			? $this->request->post['config_codecart_pwa_icon']
+			: $this->config->get('config_codecart_pwa_icon'));
+		$data['config_codecart_pwa_icon'] = $pwaIcon;
+		$data['codecart_pwa_icon_thumb'] = $pwaIcon !== ''
+			? $this->model_tool_image->resize($pwaIcon, 100, 100)
+			: $this->model_tool_image->resize('no_image.webp', 100, 100);
+		$data['entry_codecart_pwa_icon'] = $this->language->get('entry_codecart_pwa_icon');
+		$data['help_codecart_pwa_icon'] = $this->language->get('help_codecart_pwa_icon');
+
 		if (isset($this->request->post['config_icon'])) {
 			$data['config_icon'] = $this->request->post['config_icon'];
 		} else {
@@ -1212,6 +1364,8 @@ class ControllerSettingSetting extends Controller {
         }
 
 
+        $paginationMode=$this->request->post['config_seo_pagination_mode']??$this->config->get('config_seo_pagination_mode');
+        $data['config_seo_pagination_mode']=in_array($paginationMode,array('404','301','legacy'),true)?$paginationMode:'404';
         if (isset($this->request->post['config_seo_filter_index_mode'])) {
             $data['config_seo_filter_index_mode'] = in_array($this->request->post['config_seo_filter_index_mode'], array('noindex','allowlist','legacy'), true) ? $this->request->post['config_seo_filter_index_mode'] : 'noindex';
         } elseif ($this->config->has('config_seo_filter_index_mode')) {
@@ -1249,6 +1403,9 @@ class ControllerSettingSetting extends Controller {
         }
 
 		$data['config_editor'] = 'summernote';
+		$editorChoice = $this->request->post['config_codecart_editor'] ?? $this->config->get('config_codecart_editor');
+		$data['config_codecart_editor'] = $editorChoice === 'ckeditor5' ? 'ckeditor5' : 'summernote';
+		$data['codecart_ckeditor_available'] = is_file(DIR_APPLICATION . 'view/javascript/editor/ckeditor5/v49.2.1/ckeditor5.umd.js') && is_file(DIR_APPLICATION . 'view/javascript/editor/ckeditor5/v49.2.1/ckeditor5.css');
 
 		if (isset($this->request->post['config_image_webp'])) {
 			$data['config_image_webp'] = (int)$this->request->post['config_image_webp'];
@@ -1321,6 +1478,22 @@ class ControllerSettingSetting extends Controller {
 			$data['config_encryption'] = $this->config->get('config_encryption');
 		}
 
+        $data['config_codecart_pwa_status'] = isset($this->request->post['config_codecart_pwa_status'])
+            ? (int)$this->request->post['config_codecart_pwa_status']
+            : (int)$this->config->get('config_codecart_pwa_status');
+        $promptDays = isset($this->request->post['config_codecart_pwa_prompt_days']) ? (int)$this->request->post['config_codecart_pwa_prompt_days'] : (int)$this->config->get('config_codecart_pwa_prompt_days');
+        $data['config_codecart_pwa_prompt_days'] = in_array($promptDays, array(1, 3, 7, 14, 30), true) ? $promptDays : 7;
+        $data['entry_codecart_pwa_prompt_days'] = $this->language->get('entry_codecart_pwa_prompt_days');
+        $data['help_codecart_pwa_prompt_days'] = $this->language->get('help_codecart_pwa_prompt_days');
+        $data['entry_codecart_pwa'] = $this->language->get('entry_codecart_pwa');
+        $data['help_codecart_pwa'] = $this->language->get('help_codecart_pwa');
+        $data['config_codecart_workbox_status'] = isset($this->request->post['config_codecart_workbox_status'])
+            ? (int)$this->request->post['config_codecart_workbox_status']
+            : (int)$this->config->get('config_codecart_workbox_status');
+        $data['codecart_workbox_library_ready'] = is_file(DIR_CATALOG . 'view/javascript/codecart/workbox/v7.4.1/workbox-sw.js');
+        $data['entry_codecart_workbox'] = $this->language->get('entry_codecart_workbox');
+        $data['help_codecart_workbox'] = $this->language->get('help_codecart_workbox');
+        $data['text_codecart_workbox_library_missing'] = $this->language->get('text_codecart_workbox_library_missing');
         if (isset($this->request->post['codecart_cache_engine'])) {
             $data['codecart_cache_engine'] = strtolower((string)$this->request->post['codecart_cache_engine']);
         } else {
@@ -1361,6 +1534,20 @@ class ControllerSettingSetting extends Controller {
 		} else {
 			$data['config_error_filename'] = $this->config->get('config_error_filename');
 		}
+
+
+		require_once(DIR_SYSTEM . 'library/codecart/merchant_schema.php');
+		$data['merchant_schema_text'] = $this->load->language('setting/merchant_schema');
+		$data['merchant_schema_values'] = array();
+		foreach (CodeCartMerchantSchema::defaults() as $key => $default) {
+			if (isset($this->request->post[$key])) {
+				$data['merchant_schema_values'][$key] = $this->request->post[$key];
+			} else {
+				$data['merchant_schema_values'][$key] = ($this->config->has($key) ? $this->config->get($key) : $default);
+			}
+		}
+		$data['merchant_schema_error'] = isset($this->error['merchant_schema']) ? $this->error['merchant_schema'] : '';
+		$data['merchant_schema_show_master'] = false;
 
 		if (isset($this->request->post['config_codecart_structured_data_status'])) {
 			$data['config_codecart_structured_data_status'] = (int)$this->request->post['config_codecart_structured_data_status'];
@@ -1426,12 +1613,49 @@ class ControllerSettingSetting extends Controller {
 		$data['column_left'] = $this->load->controller('common/column_left');
 		$data['footer'] = $this->load->controller('common/footer');
 
+		$this->load->language('sale/blackbox');
+		foreach (['status', 'api', 'key_saved', 'key_new', 'days', 'help', 'threshold', 'auto', 'auto_help', 'key_show', 'key_hide', 'key_reveal_error'] as $name) {
+			$data['bb_' . $name] = $this->language->get('bb_' . $name);
+		}
+		$data['config_blackbox_status'] = (bool)$this->config->get('config_blackbox_status');
+		$data['config_blackbox_auto'] = (bool)$this->config->get('config_blackbox_auto');
+		// Render only a mask, never the saved credential in the initial HTML.
+		$bbSavedKey = trim((string)$this->config->get('config_blackbox_api_key'));
+		$data['blackbox_key_saved'] = $bbSavedKey !== '';
+		$data['blackbox_key_mask'] = $bbSavedKey === '' ? '' : '************' . (strlen($bbSavedKey) > 8 && preg_match('/^[a-zA-Z0-9]{4}$/D', substr($bbSavedKey, -4)) ? substr($bbSavedKey, -4) : '');
+		$data['blackbox_key_can_reveal'] = $this->user->hasPermission('access', 'setting/setting') && $this->user->hasPermission('modify', 'setting/setting');
+		$data['blackbox_key_reveal_url'] = html_entity_decode($this->url->link('setting/setting/blackboxKey', 'user_token=' . $this->session->data['user_token'], true), ENT_QUOTES, 'UTF-8');
+		$data['config_blackbox_cache_days'] = max(1, min(30, (int)($this->config->get('config_blackbox_cache_days') ?: 7)));
+		$data['config_blackbox_threshold'] = max(1, min(100, (int)($this->config->get('config_blackbox_threshold') ?: 3)));
 		$this->response->setOutput($this->load->view('setting/setting', $data));
 	}
 
+    /** Reveal the saved BlackBox credential only on an explicit authorized POST. */
+    public function blackboxKey() {
+        $this->response->addHeader('Content-Type: application/json; charset=utf-8');
+        $this->response->addHeader('Cache-Control: no-store, private, max-age=0');
+        $this->response->addHeader('Pragma: no-cache');
+        $this->response->addHeader('X-Content-Type-Options: nosniff');
+        $given = $this->request->get['user_token'] ?? '';
+        $expected = $this->session->data['user_token'] ?? '';
+        if (($this->request->server['REQUEST_METHOD'] ?? '') !== 'POST'
+            || !$this->user->isLogged() || !is_string($given) || !is_string($expected)
+            || $expected === '' || !hash_equals($expected, $given)
+            || !$this->user->hasPermission('access', 'setting/setting')
+            || !$this->user->hasPermission('modify', 'setting/setting')) {
+            $this->response->setStatusCode(403);
+            $this->response->setOutput('{"ok":false}');
+            return;
+        }
+        $key = (string)$this->config->get('config_blackbox_api_key');
+        $this->response->setOutput(json_encode(['ok' => true, 'key' => $key], JSON_INVALID_UTF8_SUBSTITUTE));
+    }
+
 	protected function validate() {
-		// The core ships one local editor. Keep the setting key only for OpenCart 3 compatibility.
+		// The old key remains stable for third-party templates and extensions.
 		$this->request->post['config_editor'] = 'summernote';
+		$editorChoice = $this->request->post['config_codecart_editor'] ?? $this->config->get('config_codecart_editor');
+		$this->request->post['config_codecart_editor'] = $editorChoice === 'ckeditor5' ? 'ckeditor5' : 'summernote';
 
 		if (isset($this->request->post['config_image_webp'])) {
 			$this->request->post['config_image_webp'] = (int)(bool)$this->request->post['config_image_webp'];
@@ -1446,6 +1670,14 @@ class ControllerSettingSetting extends Controller {
 		if (isset($this->request->post['config_image_avif_quality'])) {
 			$quality = (int)$this->request->post['config_image_avif_quality'];
 			$this->request->post['config_image_avif_quality'] = max(45, min(90, $quality ?: 72));
+		}
+
+		$checkoutRouteInput = $this->request->post['config_codecart_checkout_route'] ?? $this->config->get('config_codecart_checkout_route') ?? '';
+		$checkoutRoute = is_scalar($checkoutRouteInput) ? strtolower(trim((string)$checkoutRouteInput)) : '';
+		if (!is_scalar($checkoutRouteInput) || ($checkoutRoute !== '' && !\CodeCart\Core\CheckoutRouteResolver::isValidRoute($checkoutRoute))) {
+			$this->error['checkout_route'] = $this->language->get('error_codecart_checkout_route');
+		} else {
+			$this->request->post['config_codecart_checkout_route'] = $checkoutRoute;
 		}
 
 		if (!$this->user->hasPermission('modify', 'setting/setting')) {
@@ -1520,6 +1752,18 @@ class ControllerSettingSetting extends Controller {
 			$this->error['encryption'] = $this->language->get('error_encryption');
 		}
 
+
+		require_once(DIR_SYSTEM . 'library/codecart/merchant_schema.php');
+		$schema_errors = CodeCartMerchantSchema::errors(CodeCartMerchantSchema::clean($this->request->post));
+		if ($schema_errors) {
+			$this->load->language('setting/merchant_schema');
+			$messages = array();
+			foreach ($schema_errors as $schema_error) {
+				$messages[] = $this->language->get('merchant_schema_error_' . $schema_error);
+			}
+			$this->error['merchant_schema'] = implode(' ', $messages);
+		}
+
 		if ($this->error && !isset($this->error['warning'])) {
 			$this->error['warning'] = $this->language->get('error_warning');
 		}
@@ -1527,6 +1771,212 @@ class ControllerSettingSetting extends Controller {
 		return !$this->error;
 	}
 	
+
+    /** Mail Audit API endpoints reuse the existing setting/setting access rights. */
+    private function auditAuthorized($modify = false) {
+        $given = isset($this->request->get['user_token']) ? (string)$this->request->get['user_token'] : '';
+        $expected = isset($this->session->data['user_token']) ? (string)$this->session->data['user_token'] : '';
+        if ($given === '' || $expected === '' || !hash_equals($expected, $given)) { return false; }
+        return $this->user->hasPermission('access', 'setting/setting')
+            && (!$modify || $this->user->hasPermission('modify', 'setting/setting'));
+    }
+
+    private function auditJson($data) {
+        $this->response->addHeader('Content-Type: application/json; charset=utf-8');
+        $this->response->addHeader('Cache-Control: no-store');
+        $this->response->setOutput(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    public function mailAuditList() {
+        if (!$this->auditAuthorized()) {
+            $this->response->setStatusCode(403);
+            return $this->auditJson(array('error' => 'forbidden'));
+        }
+
+        // Browsing mail history must be read-only. Schema creation and migrations
+        // occur only when the administrator enables/saves Mail Audit.
+        $stage = 'listing';
+        try {
+            $this->load->model('setting/mail_audit');
+            $filter = array(
+                'email' => isset($this->request->get['email']) ? (string)$this->request->get['email'] : '',
+                'status' => isset($this->request->get['status']) ? (string)$this->request->get['status'] : ''
+            );
+            $page = isset($this->request->get['page']) ? max(1, min(100000, (int)$this->request->get['page'])) : 1;
+
+            $result = $this->model_setting_mail_audit->getRows($filter, $page);
+            $stage = 'summary';
+            try {
+                $result['summary'] = $this->model_setting_mail_audit->getSummary();
+            } catch (\Throwable $e) {
+                // Do not hide valid mail-history rows when only statistics fail.
+                $result['summary'] = null;
+                $result['warning'] = in_array((int)$e->getCode(), array(1054, 1146), true) ? 'audit_schema_outdated' : 'audit_summary_unavailable';
+                if ($result['warning'] === 'audit_summary_unavailable') {
+                    $this->log->write('Mail Audit summary failed: ' . get_class($e) . ' db_code=' . (int)$e->getCode());
+                }
+            }
+            return $this->auditJson($result);
+        } catch (\Throwable $e) {
+            $code = (int)$e->getCode();
+            // A missing or outdated audit table is reported to the administrator with a repair
+            // action; only other storage failures belong in the error log.
+            $kind = in_array($code, array(1054, 1146), true) ? 'audit_schema_outdated' : 'audit_storage_unavailable';
+            if ($kind === 'audit_storage_unavailable') {
+                $this->log->write('Mail Audit listing failed at ' . $stage . ': ' . get_class($e) . ' db_code=' . $code);
+            }
+            // Only an error category and numeric DB error code are exposed; no
+            // customer data, query text, credentials or absolute PHP paths.
+            $this->response->setStatusCode(500);
+            return $this->auditJson(array('error' => $kind, 'stage' => $stage, 'db_code' => $code));
+        }
+    }
+
+
+
+    /**
+     * Explicit, permission-checked schema repair. Never create tables from the
+     * history GET endpoint or on a disabled/background request.
+     */
+    public function mailAuditRepair() {
+        if (!$this->auditAuthorized(true)
+            || !isset($this->request->server['REQUEST_METHOD'])
+            || strtoupper((string)$this->request->server['REQUEST_METHOD']) !== 'POST'
+            || !isset($this->request->post['confirm'])
+            || (string)$this->request->post['confirm'] !== '1') {
+            $this->response->setStatusCode(403);
+            return $this->auditJson(array('error' => 'forbidden'));
+        }
+        try {
+            \CodeCart\Core\MailAudit::install($this->db);
+            return $this->auditJson(array('success' => true));
+        } catch (\Throwable $e) {
+            $code = (int)$e->getCode();
+            $this->log->write('Mail Audit schema repair failed: ' . get_class($e) . ' db_code=' . $code);
+            $this->response->setStatusCode(500);
+            return $this->auditJson(array('error' => 'audit_storage_unavailable', 'db_code' => $code));
+        }
+    }
+
+    public function mailAuditClear() {
+        if (!$this->auditAuthorized(true) || $this->request->server['REQUEST_METHOD'] !== 'POST'
+            || !isset($this->request->post['confirm']) || (string)$this->request->post['confirm'] !== '1') {
+            $this->response->setStatusCode(403);
+            return $this->auditJson(array('error' => 'forbidden'));
+        }
+        try {
+            $this->load->model('setting/mail_audit');
+            $this->model_setting_mail_audit->clear();
+            $this->auditJson(array('success' => true));
+        } catch (\Throwable $e) {
+            $this->log->write('Mail Audit cleanup failed: ' . get_class($e));
+            $this->response->setStatusCode(500);
+            $this->auditJson(array('error' => 'audit_storage_unavailable'));
+        }
+    }
+
+
+    public function mailAuditTest() {
+        if (!$this->auditAuthorized(true) || $this->request->server['REQUEST_METHOD'] !== 'POST') {
+            $this->response->setStatusCode(403);
+            return $this->auditJson(array('error' => 'forbidden'));
+        }
+        $engine = isset($this->request->post['engine']) ? strtolower((string)$this->request->post['engine']) : '';
+        if (!in_array($engine, array('mail', 'smtp'), true)) {
+            return $this->auditJson(array('error' => 'invalid_engine'));
+        }
+        $email = trim((string)$this->config->get('config_email'));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return $this->auditJson(array('error' => 'invalid_sender'));
+        }
+        if ($engine === 'smtp' && !trim((string)$this->config->get('config_mail_smtp_hostname'))) {
+            return $this->auditJson(array('error' => 'smtp_not_configured'));
+        }
+        $now = time();
+        $last = isset($this->session->data['mail_audit_test_time']) ? (int)$this->session->data['mail_audit_test_time'] : 0;
+        if ($last > 0 && $now - $last < 20) {
+            return $this->auditJson(array('error' => 'rate_limited'));
+        }
+        $this->session->data['mail_audit_test_time'] = $now;
+        try {
+            $mail = new \Mail($engine);
+            $mail->parameter = (string)$this->config->get('config_mail_parameter');
+            $mail->smtp_hostname = (string)$this->config->get('config_mail_smtp_hostname');
+            $mail->smtp_username = (string)$this->config->get('config_mail_smtp_username');
+            $mail->smtp_password = html_entity_decode((string)$this->config->get('config_mail_smtp_password'), ENT_QUOTES, 'UTF-8');
+            $mail->smtp_port = (int)$this->config->get('config_mail_smtp_port');
+            $mail->smtp_timeout = (int)$this->config->get('config_mail_smtp_timeout');
+            $mail->setTo($email);
+            $mail->setFrom($email);
+            $mail->setSender(html_entity_decode((string)$this->config->get('config_name'), ENT_QUOTES, 'UTF-8'));
+            $mail->setSubject('CodeCart Mail Audit ' . strtoupper($engine) . ' test');
+            $mail->setText('This is a requested test of the outgoing ' . strtoupper($engine) . ' transport. Inspect full message headers for DKIM-Signature and Authentication-Results. A successful PHP response alone is not proof of delivery.');
+            $success = \CodeCart\Core\MailDelivery::sendNow($this->registry, $mail, 'mail-audit-test:' . $engine);
+            return $this->auditJson(array('success' => (bool)$success, 'engine' => $engine, 'recipient' => $email));
+        } catch (\Throwable $e) {
+            $this->log->write('Mail Audit test failed: ' . get_class($e));
+            return $this->auditJson(array('error' => 'transport_failed'));
+        }
+    }
+
+    public function mailAuditDns() {
+        if (!$this->auditAuthorized()) {
+            $this->response->setStatusCode(403);
+            return $this->auditJson(array('error' => 'forbidden'));
+        }
+        $email = strtolower(trim((string)$this->config->get('config_email')));
+        $domain = strrchr($email, '@');
+        $domain = $domain ? substr($domain, 1) : '';
+        if (!preg_match('/^[a-z0-9](?:[a-z0-9.-]{1,251})\.[a-z]{2,63}$/', $domain)
+            || !function_exists('dns_get_record')) {
+            return $this->auditJson(array('error' => 'dns_unavailable'));
+        }
+        $selectorInput = strtolower(trim((string)($this->request->get['selector'] ?? 'default')));
+        $selectors = preg_split('/[\s,;]+/', $selectorInput, -1, PREG_SPLIT_NO_EMPTY);
+        $selectors = array_values(array_unique((array)$selectors));
+        if (!$selectors || count($selectors) > 5) {
+            return $this->auditJson(array('error' => 'invalid_selector'));
+        }
+        foreach ($selectors as $selector) {
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,62}$/', $selector)) {
+                return $this->auditJson(array('error' => 'invalid_selector'));
+            }
+        }
+        $hosts = array('spf' => $domain, 'dmarc' => '_dmarc.' . $domain);
+        foreach ($selectors as $selector) {
+            $hosts['dkim:' . $selector] = $selector . '._domainkey.' . $domain;
+        }
+        $records = array();
+        foreach ($hosts as $kind => $host) {
+            $type = strpos($kind, 'dkim:') === 0 ? 'dkim' : $kind;
+            $data = @dns_get_record($host, DNS_TXT);
+            if ($data === false) { $records[$kind] = 'unavailable'; continue; }
+            $found = false;
+            $revoked = false;
+            foreach ($data as $entry) {
+                $txt = isset($entry['txt']) ? (string)$entry['txt'] : implode('', isset($entry['entries']) ? (array)$entry['entries'] : array());
+                if ($type === 'spf' && stripos($txt, 'v=spf1') === 0) { $found = true; }
+                if ($type === 'dmarc' && stripos($txt, 'v=DMARC1') === 0) { $found = true; }
+                if ($type === 'dkim' && preg_match('/(?:^|;)\s*p\s*=\s*([^;]*)/i', $txt, $match)) {
+                    $found = true;
+                    $revoked = trim((string)$match[1]) === '';
+                }
+            }
+            if ($type === 'dkim' && !$found && defined('DNS_CNAME')) {
+                $delegation = @dns_get_record($host, DNS_CNAME);
+                if (is_array($delegation) && $delegation) { $records[$kind] = 'delegated'; continue; }
+            }
+            $records[$kind] = $revoked ? 'revoked' : ($found ? 'found' : 'missing');
+        }
+        $dkimChecks = array();
+        foreach ($selectors as $selector) {
+            $dkimChecks[$selector] = $records['dkim:' . $selector];
+        }
+        $this->auditJson(array('domain' => $domain, 'selectors' => $selectors,
+            'records' => array('spf' => $records['spf'], 'dmarc' => $records['dmarc'],
+                'dkim' => $dkimChecks[$selectors[0]]), 'dkim_checks' => $dkimChecks));
+    }
+
 	public function theme() {
 		if ($this->request->server['HTTPS']) {
 			$server = HTTPS_CATALOG;
@@ -1554,4 +2004,23 @@ class ControllerSettingSetting extends Controller {
 			$this->response->setOutput($server . 'image/no_image.webp');
 		}
 	}	
+
+	private function normalizeCodecartPwaIcon($value) {
+		$path = str_replace('\\', '/', trim((string)$value));
+		if ($path === '' || !preg_match('/\\.(?:png|webp)$/i', $path)) {
+			return '';
+		}
+		$root = realpath(DIR_IMAGE);
+		$file = realpath(DIR_IMAGE . $path);
+		if (!$root || !$file || strpos($file, $root . DIRECTORY_SEPARATOR) !== 0
+			|| !is_file($file) || filesize($file) > 8 * 1024 * 1024) {
+			return '';
+		}
+		$info = @getimagesize($file);
+		return is_array($info) && $info[0] > 0 && $info[1] > 0
+			&& $info[0] <= 2048 && $info[1] <= 2048
+			&& in_array($info[2], array(IMAGETYPE_PNG, IMAGETYPE_WEBP), true)
+			? $path : '';
+	}
+
 }

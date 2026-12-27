@@ -95,6 +95,15 @@ class ControllerExtensionDashboardCodeCartHealth extends Controller {
         $data['links']=$this->links();
         $lowStock=$this->settingInt('dashboard_codecart_health_low_stock_limit',5);
 
+        if ($section === 'commerce' || $section === 'attention') {
+            $filters = $health->stockAttentionFilters($lowStock);
+            foreach (array('low_stock' => 'catalog/product', 'pending_orders' => 'sale/order') as $code => $route) {
+                $data['links'][$code] = $filters[$code] && $this->user->hasPermission('access', $route)
+                    ? $this->url->link($route, 'user_token=' . $data['user_token'] . '&' . http_build_query($filters[$code]), true)
+                    : '';
+            }
+        }
+
         if($section==='commerce'){
             $r=$health->commerce($lowStock);
             $data['items']=array(
@@ -102,8 +111,8 @@ class ControllerExtensionDashboardCodeCartHealth extends Controller {
                 array('code'=>'orders','label'=>$this->language->get('kpi_orders'),'value'=>(int)$r['orders'],'state'=>'ok','icon'=>'fa-shopping-cart','href'=>$data['links']['orders']),
                 array('code'=>'average','label'=>$this->language->get('kpi_average'),'value'=>$this->currency->format((float)$r['average'],$this->config->get('config_currency')),'state'=>'ok','icon'=>'fa-line-chart','href'=>$data['links']['orders']),
                 array('code'=>'customers','label'=>$this->language->get('kpi_customers'),'value'=>(int)$r['customers'],'state'=>'ok','icon'=>'fa-user-plus','href'=>$data['links']['customers']),
-                array('code'=>'low_stock','label'=>$this->language->get('kpi_low_stock'),'value'=>(int)$r['low_stock'],'state'=>$r['low_stock']?'warning':'ok','icon'=>'fa-cubes','href'=>$data['links']['products']),
-                array('code'=>'pending','label'=>$this->language->get('kpi_pending'),'value'=>(int)$r['pending_old'],'state'=>$r['pending_old']?'warning':'ok','icon'=>'fa-clock-o','href'=>$data['links']['orders']),
+                array('code'=>'low_stock','label'=>$this->language->get('kpi_low_stock'),'value'=>(int)$r['low_stock'],'state'=>$r['low_stock']?'warning':'ok','icon'=>'fa-cubes','href'=>$data['links']['low_stock']),
+                array('code'=>'pending','label'=>$this->language->get('kpi_pending'),'value'=>(int)$r['pending_old'],'state'=>$r['pending_old']?'warning':'ok','icon'=>'fa-clock-o','href'=>$data['links']['pending_orders']),
                 array('code'=>'abandoned','label'=>$this->language->get('kpi_abandoned'),'value'=>(int)$r['abandoned'],'state'=>$r['abandoned']?'info':'ok','icon'=>'fa-shopping-basket','href'=>$data['links']['abandoned'])
             );
         } elseif($section==='attention'){
@@ -120,7 +129,7 @@ class ControllerExtensionDashboardCodeCartHealth extends Controller {
                 $item['href'] = $this->systemLink($item['code'], $data['links']);
                 $helpKey = 'system_' . $item['code'] . '_help';
                 $help = $this->language->get($helpKey);
-                if ($help !== $helpKey) { $item['detail'] = $help; }
+                if ($help !== $helpKey) { $item['detail'] = trim($help . (!empty($item['detail']) ? " | " . $item['detail'] : '')); }
             }
             unset($item);
         } elseif($section==='performance'){
@@ -268,21 +277,25 @@ class ControllerExtensionDashboardCodeCartHealth extends Controller {
     protected function validate(){if(!$this->user->hasPermission('modify','extension/dashboard/codecart_health')){$this->error['warning']=$this->language->get('error_permission');}return !$this->error;}
 
     private function settingInt($key,$default=0){$v=$this->config->get($key);return ($v===null||$v==='')?(int)$default:(int)$v;}
-    private function languageText($key){$this->load->language('extension/dashboard/codecart_health');return $this->language->get($key);}
     private function sectionIcon($s){$m=array('commerce'=>'fa-shopping-cart','attention'=>'fa-exclamation-triangle','system'=>'fa-heartbeat','performance'=>'fa-tachometer','seo'=>'fa-search','security'=>'fa-shield','quick'=>'fa-bolt');return $m[$s]??'fa-circle';}
     private function links(){
         $t='user_token='.$this->session->data['user_token'];
         return array(
-            'products'=>$this->url->link('catalog/product',$t,true),'product_add'=>$this->url->link('catalog/product/add',$t,true),'orders'=>$this->url->link('sale/order',$t,true),'abandoned'=>$this->url->link('sale/abandoned_cart',$t,true),'customers'=>$this->url->link('customer/customer',$t,true),
-            'diagnostics'=>$this->url->link('tool/codecart_core',$t,true),'schema'=>$this->url->link('tool/codecart_core',$t.'&tab=schema&schema=1',true),'runtime'=>$this->url->link('tool/codecart_core',$t.'&tab=runtime',true),'scheduler'=>$this->url->link('tool/scheduler',$t,true),'logs'=>$this->url->link('tool/log',$t,true),'modifications'=>$this->url->link('marketplace/modification',$t,true),'settings'=>$this->url->link('setting/setting',$t,true)
+            'product_add'=>$this->url->link('catalog/product/add',$t,true),'orders'=>$this->url->link('sale/order',$t,true),'abandoned'=>$this->url->link('sale/abandoned_cart',$t,true),'customers'=>$this->url->link('customer/customer',$t,true),
+            'diagnostics'=>$this->url->link('tool/codecart_core',$t,true),'schema'=>$this->url->link('tool/codecart_core',$t.'&tab=schema&schema=1',true),'runtime'=>$this->url->link('tool/codecart_core',$t.'&tab=runtime',true),'scheduler'=>$this->url->link('tool/scheduler',$t,true),'logs'=>$this->url->link('tool/log',$t,true),'modifications'=>$this->url->link('marketplace/modification',$t,true),'settings'=>$this->url->link('setting/setting',$t,true),'modules'=>$this->url->link('marketplace/extension',$t.'&type=module',true)
         );
     }
-    private function attentionLink($code,$l){if(in_array($code,array('low_stock'),true))return $l['products'];if(in_array($code,array('pending_orders'),true))return $l['orders'];if(in_array($code,array('queue_failed','cron_stale'),true))return $l['scheduler'];if(in_array($code,array('schema_version','database_legacy'),true))return $l['schema'];return $l['diagnostics'];}
+    private function attentionLink($code,$l){if($code==='language_prefix_conflict')return $l['modules'];if(in_array($code,array('low_stock','pending_orders'),true))return $l[$code];if(in_array($code,array('queue_failed','cron_stale'),true))return $l['scheduler'];if(in_array($code,array('schema_version','database_legacy'),true))return $l['schema'];return $l['diagnostics'];}
     private function systemLink($code,$l){
-        if(in_array($code,array('database','innodb','utf8mb4','utf8mb4_columns','schema'),true))return $l['schema'];
-        if(in_array($code,array('php','disk'),true))return $l['runtime'];
-        if(in_array($code,array('cron','queue'),true))return $l['scheduler'];
-        if(in_array($code,array('cache','opcache','mail'),true))return $l['settings'];
+        if(in_array($code,array('database','innodb','utf8mb4','utf8mb4_columns','schema'),true))return $this->user->hasPermission('access','tool/codecart_core') ? $l['schema'] : '';
+        if(in_array($code,array('php','disk'),true))return $this->user->hasPermission('access','tool/codecart_core') ? $l['runtime'] : '';
+        if(in_array($code,array('cron','queue'),true))return $this->user->hasPermission('access','tool/scheduler') ? $l['scheduler'] : '';
+        if($code==='opcache')return $this->user->hasPermission('access','tool/codecart_core') ? $l['runtime'] : '';
+        if($code==='cache' || $code==='mail') {
+            if (!$this->user->hasPermission('access','setting/setting')) { return ''; }
+            $tab = $code==='cache' ? 'server' : 'mail';
+            return $this->url->link('setting/setting','user_token='.$this->session->data['user_token'].'&tab='.$tab,true) . ($code==='cache'?'#input-cache-engine':'#input-mail-engine');
+        }
         return '';
     }
     private function localizedStatusRows(array $rows,$prefix){

@@ -20,7 +20,7 @@ class ModelCheckoutOrder extends Model {
 					if ($state['status'] === 'completed' && is_array($state['result']) && !empty($state['result']['order_id'])) {
 						return (int)$state['result']['order_id'];
 					}
-					throw new \RuntimeException('Order creation is already being processed.');
+					throw new \CodeCart\Core\OrderCreationPending('Order creation is pending or the attempt has expired.');
 				}
 				$idempotency_owner = isset($state['owner_token']) ? (string)$state['owner_token'] : '';
 			}
@@ -78,9 +78,14 @@ class ModelCheckoutOrder extends Model {
 
 	
 			if ($idempotency) {
-				$idempotency->complete($idempotency_scope, $idempotency_key, array('order_id' => (int)$order_id), $idempotency_owner);
+				if (!$idempotency->complete($idempotency_scope, $idempotency_key, array('order_id' => (int)$order_id), $idempotency_owner)) {
+					throw new \CodeCart\Core\OrderCreationPending('Order creation ownership changed.');
+				}
 			}
 			$this->db->commit();
+			if ($this->config->get('analytics_marketing_analytics_pro_status')) {
+				\CodeCart\Core\CampaignAttribution::recordOrder($this->registry,(int)$order_id,(int)$data['store_id'],is_array($data['products'] ?? null)?$data['products']:[]);
+			}
 			return (int)$order_id;
 		} catch (\Throwable $e) {
 			$this->db->rollback();
@@ -172,9 +177,10 @@ class ModelCheckoutOrder extends Model {
 		$processing = array_values(array_unique(array_map('intval', array_merge((array)$this->config->get('config_processing_status'), (array)$this->config->get('config_complete_status')))));
 		if (in_array($old_status, $processing, true)) {
 			$order_products = $this->getOrderProducts($order_id);
+			$options_by_product = $this->getOrderOptionsByOrderId($order_id);
 			foreach ($order_products as $order_product) {
 				$this->db->query("UPDATE `" . DB_PREFIX . "product` SET quantity=(quantity + " . (int)$order_product['quantity'] . ") WHERE product_id='" . (int)$order_product['product_id'] . "' AND subtract='1'");
-				foreach ($this->getOrderOptions($order_id, $order_product['order_product_id']) as $order_option) {
+				foreach (isset($options_by_product[(int)$order_product['order_product_id']]) ? $options_by_product[(int)$order_product['order_product_id']] : array() as $order_option) {
 					$this->db->query("UPDATE `" . DB_PREFIX . "product_option_value` SET quantity=(quantity + " . (int)$order_product['quantity'] . ") WHERE product_option_value_id='" . (int)$order_option['product_option_value_id'] . "' AND subtract='1'");
 				}
 			}
@@ -355,6 +361,20 @@ class ModelCheckoutOrder extends Model {
 		return $query->rows;
 	}
 	
+	/**
+	 * All options of an order grouped by order_product_id, in one query.
+	 */
+	public function getOrderOptionsByOrderId($order_id) {
+		$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "order_option WHERE order_id = '" . (int)$order_id . "' ORDER BY order_option_id ASC");
+
+		$options = array();
+		foreach ($query->rows as $row) {
+			$options[(int)$row['order_product_id']][] = $row;
+		}
+
+		return $options;
+	}
+
 	public function getOrderOptions($order_id, $order_product_id) {
 		$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "order_option WHERE order_id = '" . (int)$order_id . "' AND order_product_id = '" . (int)$order_product_id . "'");
 		
@@ -385,7 +405,8 @@ class ModelCheckoutOrder extends Model {
 			$idempotency = new \CodeCart\Core\Idempotency($this->registry);
 			$state = $idempotency->begin($idempotency_scope, $idempotency_key, $fingerprint, isset($idempotency_context['ttl']) ? (int)$idempotency_context['ttl'] : 604800, 300);
 			if (!$state['acquired']) {
-				// Completed or concurrently processing callbacks are safe no-ops.
+				// A no-op must not replay the previous history row's native mail events.
+				$this->registry->set('codecart_order_transition', array('skip_mail'=>true));
 				return;
 			}
 			$idempotency_owner = isset($state['owner_token']) ? (string)$state['owner_token'] : '';
@@ -456,9 +477,7 @@ class ModelCheckoutOrder extends Model {
 					$order_status_id = $stock_failure_status > 0 ? $stock_failure_status : $old_order_status_id;
 					$will_process = false;
 
-					if ($this->log) {
-						$this->log->write('Order #' . (int)$order_id . ': stock finalisation rejected because available quantity changed before commit.');
-					}
+					$this->log->write('Order #' . (int)$order_id . ': stock finalisation rejected because available quantity changed before commit.');
 				}
 
 				if ($will_process) {
@@ -489,10 +508,11 @@ class ModelCheckoutOrder extends Model {
 						$this->unconfirmOrderTotals($order_id, $confirmed_totals);
 					} else {
 						$order_products = $this->getOrderProducts($order_id);
+						$options_by_product = $this->getOrderOptionsByOrderId($order_id);
 
 						foreach ($order_products as $order_product) {
 							$this->db->query("UPDATE `" . DB_PREFIX . "product` SET quantity = (quantity - " . (int)$order_product['quantity'] . ") WHERE product_id = '" . (int)$order_product['product_id'] . "' AND subtract = '1'");
-							$order_options = $this->getOrderOptions($order_id, $order_product['order_product_id']);
+							$order_options = isset($options_by_product[(int)$order_product['order_product_id']]) ? $options_by_product[(int)$order_product['order_product_id']] : array();
 
 							foreach ($order_options as $order_option) {
 								$this->db->query("UPDATE `" . DB_PREFIX . "product_option_value` SET quantity = (quantity - " . (int)$order_product['quantity'] . ") WHERE product_option_value_id = '" . (int)$order_option['product_option_value_id'] . "' AND subtract = '1'");
@@ -512,15 +532,17 @@ class ModelCheckoutOrder extends Model {
 
 			$this->db->query("UPDATE `" . DB_PREFIX . "order` SET order_status_id = '" . (int)$order_status_id . "', date_modified = NOW() WHERE order_id = '" . (int)$order_id . "'");
 			$this->db->query("INSERT INTO `" . DB_PREFIX . "order_history` SET order_id = '" . (int)$order_id . "', order_status_id = '" . (int)$order_status_id . "', notify = '" . (int)$notify . "', comment = '" . $this->db->escape($comment) . "', date_added = NOW()");
+			$history_id = (int)$this->db->getLastId();
 
 			$will_process = in_array((int)$order_status_id, $processing_statuses, true);
 
 			if ($was_processing && !$will_process) {
 				$order_products = $this->getOrderProducts($order_id);
+				$options_by_product = $this->getOrderOptionsByOrderId($order_id);
 
 				foreach ($order_products as $order_product) {
 					$this->db->query("UPDATE `" . DB_PREFIX . "product` SET quantity = (quantity + " . (int)$order_product['quantity'] . ") WHERE product_id = '" . (int)$order_product['product_id'] . "' AND subtract = '1'");
-					$order_options = $this->getOrderOptions($order_id, $order_product['order_product_id']);
+					$order_options = isset($options_by_product[(int)$order_product['order_product_id']]) ? $options_by_product[(int)$order_product['order_product_id']] : array();
 
 					foreach ($order_options as $order_option) {
 						$this->db->query("UPDATE `" . DB_PREFIX . "product_option_value` SET quantity = (quantity + " . (int)$order_product['quantity'] . ") WHERE product_option_value_id = '" . (int)$order_option['product_option_value_id'] . "' AND subtract = '1'");
@@ -535,8 +557,26 @@ class ModelCheckoutOrder extends Model {
 				}
 			}
 
-			if ($idempotency) {
-				$idempotency->complete($idempotency_scope, $idempotency_key, array('order_id' => (int)$order_id, 'order_status_id' => (int)$order_status_id), $idempotency_owner);
+			// Persist native mail intent in the same transaction as the history row.
+			// No SMTP or template rendering is performed under the order lock.
+			$mail_queued = false;
+			if ($order_status_id && (!$old_order_status_id || $notify) && $this->tableExists('codecart_queue')) {
+				$events = $this->db->query("SELECT action FROM `" . DB_PREFIX . "event` WHERE status='1' AND `trigger`='catalog/model/checkout/order/addOrderHistory/after' AND action IN ('mail/order','mail/order/alert')");
+				$actions = array_column($events->rows, 'action');
+				$customer = in_array('mail/order', $actions, true);
+				$alert = !$old_order_status_id && in_array('mail/order/alert', $actions, true);
+				if ($customer || $alert) {
+					$event = array(
+						'order_id'=>(int)$order_id, 'history_id'=>$history_id, 'store_id'=>(int)$order_info['store_id'],
+						'old_order_status_id'=>$old_order_status_id, 'new_order_status_id'=>(int)$order_status_id,
+						'comment'=>(string)$comment, 'notify'=>(bool)$notify, 'customer'=>$customer, 'alert'=>$alert
+					);
+					(new \CodeCart\Core\Queue($this->registry))->enqueue('mail.order.' . $event['store_id'] . '.' . $history_id, 'cron/order_mail', $event, 20, null, 5);
+					$mail_queued = true;
+				}
+			}
+			if ($idempotency && !$idempotency->complete($idempotency_scope, $idempotency_key, array('order_id' => (int)$order_id, 'order_status_id' => (int)$order_status_id), $idempotency_owner)) {
+				throw new \RuntimeException('Order history idempotency ownership changed.');
 			}
 			$this->db->commit();
 		} catch (\Throwable $e) {
@@ -562,6 +602,7 @@ class ModelCheckoutOrder extends Model {
 			'new_order_status_id' => (int)$order_status_id,
 			'comment'             => (string)$comment,
 			'notify'              => (bool)$notify,
+			'mail_queued'         => $mail_queued,
 			'override'            => (bool)$override,
 			'was_processing'      => (bool)$was_processing,
 			'is_processing'       => (bool)$will_process
@@ -590,13 +631,14 @@ class ModelCheckoutOrder extends Model {
 		$product_requirements = array();
 		$option_requirements = array();
 		$order_products = $this->getOrderProducts($order_id);
+		$options_by_product = $this->getOrderOptionsByOrderId($order_id);
 
 		foreach ($order_products as $order_product) {
 			$product_id = (int)$order_product['product_id'];
 			$quantity = (int)$order_product['quantity'];
 			$product_requirements[$product_id] = isset($product_requirements[$product_id]) ? $product_requirements[$product_id] + $quantity : $quantity;
 
-			$order_options = $this->getOrderOptions($order_id, $order_product['order_product_id']);
+			$order_options = isset($options_by_product[(int)$order_product['order_product_id']]) ? $options_by_product[(int)$order_product['order_product_id']] : array();
 			foreach ($order_options as $order_option) {
 				$option_value_id = (int)$order_option['product_option_value_id'];
 				if ($option_value_id > 0) {
@@ -605,19 +647,31 @@ class ModelCheckoutOrder extends Model {
 			}
 		}
 
-		ksort($product_requirements);
-		ksort($option_requirements);
-
-		foreach ($product_requirements as $product_id => $required) {
-			$query = $this->db->query("SELECT quantity, subtract FROM `" . DB_PREFIX . "product` WHERE product_id = '" . (int)$product_id . "' FOR UPDATE");
-			if (!$query->num_rows || ((int)$query->row['subtract'] === 1 && (int)$query->row['quantity'] < (int)$required)) {
-				return false;
-			}
+		// Rows are locked in primary-key order (one statement per table) so
+		// concurrent checkouts acquire the same locks in the same sequence.
+		if ($product_requirements && !$this->lockedStockSatisfies('product', 'product_id', $product_requirements)) {
+			return false;
 		}
 
-		foreach ($option_requirements as $option_value_id => $required) {
-			$query = $this->db->query("SELECT quantity, subtract FROM `" . DB_PREFIX . "product_option_value` WHERE product_option_value_id = '" . (int)$option_value_id . "' FOR UPDATE");
-			if (!$query->num_rows || ((int)$query->row['subtract'] === 1 && (int)$query->row['quantity'] < (int)$required)) {
+		if ($option_requirements && !$this->lockedStockSatisfies('product_option_value', 'product_option_value_id', $option_requirements)) {
+			return false;
+		}
+
+		return true;
+	}
+
+	private function lockedStockSatisfies($table, $key, array $requirements) {
+		ksort($requirements);
+
+		$query = $this->db->query("SELECT `" . $key . "` AS id, quantity, subtract FROM `" . DB_PREFIX . $table . "` WHERE `" . $key . "` IN (" . implode(',', array_map('intval', array_keys($requirements))) . ") ORDER BY `" . $key . "` ASC FOR UPDATE");
+
+		$rows = array();
+		foreach ($query->rows as $row) {
+			$rows[(int)$row['id']] = $row;
+		}
+
+		foreach ($requirements as $id => $required) {
+			if (!isset($rows[(int)$id]) || ((int)$rows[(int)$id]['subtract'] === 1 && (int)$rows[(int)$id]['quantity'] < (int)$required)) {
 				return false;
 			}
 		}

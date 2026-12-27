@@ -3,11 +3,8 @@
 // *	@license	GNU General Public License version 3; see LICENSE.txt
 
 class ControllerProductProduct extends Controller {
-	private $error = array();
-
 	public function index() {
 		$this->load->language('product/product');
-		$data['text_tax'] = \CodeCart\Core\TaxDisplay::label($this->config, $this->language);
 
 		$data['breadcrumbs'] = array();
 
@@ -25,6 +22,11 @@ class ControllerProductProduct extends Controller {
 
 			$category_id = (int)array_pop($parts);
 
+			$path_categories = array();
+			foreach ($this->model_catalog_category->getCategoriesByIds(array_merge($parts, array($category_id))) as $path_category) {
+				$path_categories[(int)$path_category['category_id']] = $path_category;
+			}
+
 			foreach ($parts as $path_id) {
 				if (!$path) {
 					$path = $path_id;
@@ -32,7 +34,7 @@ class ControllerProductProduct extends Controller {
 					$path .= '_' . $path_id;
 				}
 
-				$category_info = $this->model_catalog_category->getCategory($path_id);
+				$category_info = isset($path_categories[(int)$path_id]) ? $path_categories[(int)$path_id] : array();
 
 				if ($category_info) {
 					$data['breadcrumbs'][] = array(
@@ -43,7 +45,7 @@ class ControllerProductProduct extends Controller {
 			}
 
 			// Set the last category breadcrumb
-			$category_info = $this->model_catalog_category->getCategory($category_id);
+			$category_info = isset($path_categories[$category_id]) ? $path_categories[$category_id] : array();
 
 			if ($category_info) {
 				$url = '';
@@ -307,21 +309,11 @@ class ControllerProductProduct extends Controller {
 			$this->document->setDescription($meta_description);
 			$this->document->setKeywords($product_info['meta_keyword']);
 			$this->document->addLink($this->url->link('product/product', 'product_id=' . $this->request->get['product_id']), 'canonical');
-			$gallery_engine = in_array((string)$this->config->get('config_theme'), array('default', 'codecart'), true) ? (string)$this->config->get('theme_default_gallery_engine') : 'magnific';
-			if (!in_array($gallery_engine, array('photoswipe', 'magnific'), true)) {
-				$gallery_engine = 'photoswipe';
-			}
-			$data['gallery_engine'] = $gallery_engine;
-			if ($gallery_engine === 'photoswipe') {
-				// Load PhotoSwipe in deterministic dependency order. The previous lazy
-				// first-click loader could race when a visitor opened image #2/#3 first.
-				$this->document->addStyle('catalog/view/javascript/photoswipe/photoswipe.css?v=' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.0'), 'stylesheet', 'screen', 'footer');
-				$this->document->addScript('catalog/view/javascript/photoswipe/photoswipe.umd.min.js?v=' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.0'), 'footer');
-				$this->document->addScript('catalog/view/javascript/photoswipe/photoswipe-lightbox.umd.min.js?v=' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.0'), 'footer');
-			} else {
-				$this->document->addScript('catalog/view/javascript/jquery/magnific/jquery.magnific-popup.min.js');
-				$this->document->addStyle('catalog/view/javascript/jquery/magnific/magnific-popup.css');
-			}
+			// PhotoSwipe is the sole Core gallery; persisted legacy engine settings are ignored.
+			$data['gallery_engine'] = 'photoswipe';
+			$this->document->addStyle('catalog/view/javascript/photoswipe/photoswipe.css?v=5.4.4', 'stylesheet', 'screen', 'footer');
+			$this->document->addScript('catalog/view/javascript/photoswipe/photoswipe.umd.min.js?v=5.4.4', 'footer');
+			$this->document->addScript('catalog/view/javascript/codecart/product-gallery.js?v=' . (defined('CODECART_PACKAGE_BUILD') ? CODECART_PACKAGE_BUILD : '2.3.76') . '-pswp1', 'footer');
 
 			$data['text_minimum'] = sprintf($this->language->get('text_minimum'), $product_info['minimum']);
 			$data['text_login'] = sprintf($this->language->get('text_login'), $this->url->link('account/login', '', true), $this->url->link('account/register', '', true));
@@ -334,6 +326,10 @@ class ControllerProductProduct extends Controller {
 			$data['manufacturer'] = $product_info['manufacturer'];
 			$data['manufacturers'] = $this->url->link('product/manufacturer/info', 'manufacturer_id=' . $product_info['manufacturer_id']);
 			$data['model'] = $product_info['model'];
+			require_once(DIR_SYSTEM . 'library/codecart/src/ProductCondition.php');
+			$data['condition'] = \CodeCart\Core\ProductCondition::normalize(isset($product_info['condition']) ? $product_info['condition'] : 'new');
+			$data['text_condition'] = $this->language->get('entry_condition');
+			$data['condition_label'] = $this->language->get('text_condition_' . $data['condition']);
 			$data['reward'] = $product_info['reward'];
 			$data['points'] = $product_info['points'];
 			$data['description'] = html_entity_decode($product_info['description'], ENT_QUOTES, 'UTF-8');
@@ -362,6 +358,11 @@ class ControllerProductProduct extends Controller {
 			}
 
 			$this->load->model('tool/image');
+			$is_codecart_gallery = $this->config->get('config_theme') === 'codecart';
+			$gallery_mode = $is_codecart_gallery && (string)$this->config->get('theme_codecart_product_gallery_mode') === 'native' ? 'native' : 'contain';
+			$data['product_gallery_fit'] = $is_codecart_gallery && $gallery_mode === 'contain';
+			$gallery_options = $is_codecart_gallery ? $this->model_tool_image->getProductImageOptions('gallery') : array('background' => 'none');
+			$data['product_gallery_background'] = in_array((string)$gallery_options['background'], array('none', 'white', 'theme', 'dark'), true) ? (string)$gallery_options['background'] : 'none';
 
 			$data['image_thumb_width'] = (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_thumb_width');
 			$data['image_thumb_height'] = (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_thumb_height');
@@ -370,33 +371,29 @@ class ControllerProductProduct extends Controller {
 			$data['image_related_width'] = (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_width');
 			$data['image_related_height'] = (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_height');
 
-			$popup_width = max(1400, (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_popup_width'));
-			$popup_height = max(1050, (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_popup_height'));
-			$data['image_popup_width'] = $popup_width;
-			$data['image_popup_height'] = $popup_height;
+			$popup_width = $is_codecart_gallery && $gallery_mode === 'native' ? max(1, (int)$this->config->get('theme_codecart_image_popup_width')) : max(1400, (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_popup_width'));
+			$popup_height = $is_codecart_gallery && $gallery_mode === 'native' ? max(1, (int)$this->config->get('theme_codecart_image_popup_height')) : max(1050, (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_popup_height'));
 				$gallery_image = !empty($product_info['image']) ? (string)$product_info['image'] : (string)$this->config->get('config_catalog_fallback_image');
 				if ($gallery_image === '') {
 					$gallery_image = 'no_image.webp';
 				}
 
-				$data['popup'] = $this->model_tool_image->display($gallery_image, $popup_width, $popup_height);
-				$popup_size = $this->model_tool_image->getDisplaySize($gallery_image, $popup_width, $popup_height);
+				$data['popup'] = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productGalleryImage($gallery_image, $popup_width, $popup_height, $gallery_mode) : $this->model_tool_image->display($gallery_image, $popup_width, $popup_height));
+				$popup_size = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductGallerySize($gallery_image, $popup_width, $popup_height, $gallery_mode) : $this->model_tool_image->getDisplaySize($gallery_image, $popup_width, $popup_height));
 				$data['image_popup_width'] = (int)$popup_size['width'];
 				$data['image_popup_height'] = (int)$popup_size['height'];
 
-				$data['image_display_width'] = max(1, (int)$data['image_thumb_width']);
-				$data['image_display_height'] = max(1, (int)$data['image_thumb_height']);
-				$display_width = max(1400, (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_thumb_width'));
-				$display_height = max(1050, (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_thumb_height'));
-				$data['thumb'] = $this->model_tool_image->display($gallery_image, $display_width, $display_height);
+				$display_width = $is_codecart_gallery && $gallery_mode === 'native' ? max(1, (int)$data['image_thumb_width']) : max(1400, (int)$data['image_thumb_width']);
+				$display_height = $is_codecart_gallery && $gallery_mode === 'native' ? max(1, (int)$data['image_thumb_height']) : max(1050, (int)$data['image_thumb_height']);
+				$data['thumb'] = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productGalleryImage($gallery_image, $display_width, $display_height, $gallery_mode) : $this->model_tool_image->display($gallery_image, $display_width, $display_height));
 				if (empty($data['thumb'])) {
 					$gallery_image = 'no_image.webp';
-					$data['popup'] = $this->model_tool_image->display($gallery_image, $popup_width, $popup_height);
-					$data['thumb'] = $this->model_tool_image->display($gallery_image, $display_width, $display_height);
+					$data['popup'] = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productGalleryImage($gallery_image, $popup_width, $popup_height, $gallery_mode) : $this->model_tool_image->display($gallery_image, $popup_width, $popup_height));
+					$data['thumb'] = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productGalleryImage($gallery_image, $display_width, $display_height, $gallery_mode) : $this->model_tool_image->display($gallery_image, $display_width, $display_height));
 				}
 				$resolved_gallery_source = $this->model_tool_image->resolveFilename((string)$product_info['image']);
 				$data['image_is_fallback'] = empty($product_info['image']) || $resolved_gallery_source === '' || !is_file(DIR_IMAGE . $resolved_gallery_source);
-				$display_size = $this->model_tool_image->getDisplaySize($gallery_image, $display_width, $display_height);
+				$display_size = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductGallerySize($gallery_image, $display_width, $display_height, $gallery_mode) : $this->model_tool_image->getDisplaySize($gallery_image, $display_width, $display_height));
 				$data['image_display_width'] = (int)$display_size['width'];
 				$data['image_display_height'] = (int)$display_size['height'];
 
@@ -413,14 +410,15 @@ class ControllerProductProduct extends Controller {
 			$additional_popup_height = $popup_height;
 
 			foreach ($results as $result) {
-				$popup_size = $this->model_tool_image->getDisplaySize($result['image'], $additional_popup_width, $additional_popup_height);
+				$popup_size = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductGallerySize($result['image'], $additional_popup_width, $additional_popup_height, $gallery_mode) : $this->model_tool_image->getDisplaySize($result['image'], $additional_popup_width, $additional_popup_height));
 				$image_popup_width = (int)$popup_size['width'];
 				$image_popup_height = (int)$popup_size['height'];
 
 				$data['images'][] = array(
-					'popup' => $this->model_tool_image->display($result['image'], $additional_popup_width, $additional_popup_height),
-					'main' => $this->model_tool_image->display($result['image'], $display_width, $display_height),
-					'thumb' => $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_additional_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_additional_height')),
+					'thumb_size' => $this->model_tool_image->getProductImageSize($result['image'], $data['image_additional_width'], $data['image_additional_height'], 'thumbnail'),
+                    'popup' => ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productGalleryImage($result['image'], $additional_popup_width, $additional_popup_height, $gallery_mode) : $this->model_tool_image->display($result['image'], $additional_popup_width, $additional_popup_height)),
+					'main' => ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productGalleryImage($result['image'], $display_width, $display_height, $gallery_mode) : $this->model_tool_image->display($result['image'], $display_width, $display_height)),
+					'thumb' => ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_additional_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_additional_height'), 'thumbnail') : $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_additional_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_additional_height'))),
 					'width' => $image_popup_width,
 					'height' => $image_popup_height
 				);
@@ -453,6 +451,23 @@ class ControllerProductProduct extends Controller {
 				);
 			}
 
+			$data['product_variants']=array();
+            $variantGroup = [];
+            $variantUrls = [];
+			if ($this->config->get('codecart_variants_status')) {
+				try {
+					$variantGroup=(new \CodeCart\Core\ProductVariants($this->registry))->visibleGroups([(int)$product_id])[(int)$product_id] ?? [];
+                    $variantLabels=$variantGroup['labels'] ?? [];
+					foreach ($variantLabels as $variantId=>$label) {
+						$variantUrls[$variantId]=$this->url->link('product/product','product_id='.$variantId);
+                        $data['product_variants'][]=['label'=>$label,'active'=>$variantId===(int)$product_id,'href'=>$variantUrls[$variantId]];
+					}
+					if ($data['product_variants']) {
+						$this->load->language('product/variants','variant_language');
+						$data['text_variants']=$this->language->get('variant_language')->get('heading_title');
+					}
+				} catch (\Throwable $e) { $this->log->write('Product variants: '.get_class($e)); }
+			}
 			$data['options'] = array();
 			$has_unavailable_option = false;
 			$has_datetime_option = false;
@@ -486,9 +501,9 @@ class ControllerProductProduct extends Controller {
 							$resolved_option_image = $this->model_tool_image->resolveFilename($option_image);
 							if ($resolved_option_image !== '' && is_file(DIR_IMAGE . $resolved_option_image)) {
 								$option_image = $resolved_option_image;
-								$option_image_main = $this->model_tool_image->display($option_image, $display_width, $display_height);
-								$option_image_popup = $this->model_tool_image->display($option_image, $popup_width, $popup_height);
-								$option_popup_size = $this->model_tool_image->getDisplaySize($option_image, $popup_width, $popup_height);
+								$option_image_main = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productGalleryImage($option_image, $display_width, $display_height, $gallery_mode) : $this->model_tool_image->display($option_image, $display_width, $display_height));
+								$option_image_popup = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productGalleryImage($option_image, $popup_width, $popup_height, $gallery_mode) : $this->model_tool_image->display($option_image, $popup_width, $popup_height));
+								$option_popup_size = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductGallerySize($option_image, $popup_width, $popup_height, $gallery_mode) : $this->model_tool_image->getDisplaySize($option_image, $popup_width, $popup_height));
 								$option_image_popup_width = (int)$option_popup_size['width'];
 								$option_image_popup_height = (int)$option_popup_size['height'];
 							}
@@ -498,7 +513,7 @@ class ControllerProductProduct extends Controller {
 							'product_option_value_id' => $option_value['product_option_value_id'],
 							'option_value_id'         => $option_value['option_value_id'],
 							'name'                    => $option_value['name'],
-							'image'                   => $option_image !== '' ? $this->model_tool_image->resize($option_image, $uniOptionImageSize[0], $uniOptionImageSize[1]) : '',
+							'image'                   => $option_image !== '' ? ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($option_image, $uniOptionImageSize[0], $uniOptionImageSize[1], 'thumbnail') : $this->model_tool_image->resize($option_image, $uniOptionImageSize[0], $uniOptionImageSize[1])) : '',
 							'image_main'              => $option_image_main,
 							'image_popup'             => $option_image_popup,
 							'image_popup_width'       => $option_image_popup_width,
@@ -525,21 +540,12 @@ class ControllerProductProduct extends Controller {
 				);
 			}
 
-			if ($has_datetime_option) {
-				// Deterministic dependency order. Do not defer these three files: the product
-				// option handler must have a complete picker before the first user click.
-				$this->document->addStyle('catalog/view/javascript/jquery/datetimepicker/bootstrap-datetimepicker.min.css');
-				$this->document->addStyle('catalog/view/javascript/datetimepicker/codecart-datetimepicker-modern.css?v=1.8.7');
-				$this->document->addStyle('catalog/view/javascript/datetimepicker/codecart-native-datetimepicker.css?v=3.0.6.0-dtp187');
-				$this->document->addScript('catalog/view/javascript/jquery/datetimepicker/moment/moment-with-locales.min.js?v=2.30.1');
-				$this->document->addScript('catalog/view/javascript/jquery/datetimepicker/bootstrap-datetimepicker.min.js?v=3.1.3.1');
-				$this->document->addScript('catalog/view/javascript/datetimepicker/codecart-native-datetimepicker.js?v=3.0.6.0-dtp187');
-			}
+			$this->addOptionCalendarAssets($has_datetime_option);
 
 			$data['can_buy'] = (int)$product_info['quantity'] > 0;
 			$data['has_unavailable_option'] = $has_unavailable_option;
 			$data['stock_notify_email'] = $this->customer->isLogged() ? (string)$this->customer->getEmail() : '';
-			$data['stock_notify_url'] = $this->url->link('product/product/stockNotify', 'product_id=' . (int)$product_id, true);
+			$data['stock_notify_url'] = str_replace('&amp;', '&', $this->url->link('product/product/stockNotify', 'product_id=' . (int)$product_id, true));
 
 			if ($product_info['minimum']) {
 				$data['minimum'] = $product_info['minimum'];
@@ -585,7 +591,7 @@ class ControllerProductProduct extends Controller {
                 $manualIds = array();
                 foreach ($results as $manualRelated) { $manualIds[(int)$manualRelated['product_id']] = true; }
                 $remainingAuto = max(0, $autoLimit - count($manualIds));
-                $autoIds = $remainingAuto > 0 ? (new \CodeCart\Core\RelationLayer($this->registry))->getAutoProductIds((int)$this->request->get['product_id'], $remainingAuto) : array();
+                $autoIds = $remainingAuto > 0 ? (new \CodeCart\Core\RelationLayer($this->registry))->recommendedAnalogIds((int)$this->request->get['product_id'], $remainingAuto) : array();
                 $autoIds = array_values(array_filter($autoIds, static function($id) use ($manualIds) { return !isset($manualIds[(int)$id]); }));
                 if ($autoIds) {
                     foreach ($this->model_catalog_product->getProductCardsByIds($autoIds) as $autoProduct) {
@@ -597,10 +603,10 @@ class ControllerProductProduct extends Controller {
                 }
             }
 			$related_card_attributes = array();
-			$card_mode = (string)$this->config->get('theme_default_product_card_content');
-			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'attributes';
-			$card_attribute_limit = max(1, min(10, (int)$this->config->get('theme_default_product_card_attribute_limit')));
-			if (!$this->config->get('theme_default_product_card_attribute_limit')) { $card_attribute_limit = 3; }
+			$card_theme = 'theme_' . $this->config->get('config_theme') . '_';
+			$card_mode = (string)$this->config->get($card_theme . 'product_card_content');
+			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'both';
+			$card_attribute_limit = $this->config->get($card_theme . 'product_card_attribute_limit') ? max(1, min(10, (int)$this->config->get($card_theme . 'product_card_attribute_limit'))) : 4;
 			if (in_array($data['card_content'], array('attributes','both'), true) && $results) {
 				$related_ids = array();
 				foreach ($results as $related_product) { $related_ids[] = (int)$related_product['product_id']; }
@@ -609,9 +615,9 @@ class ControllerProductProduct extends Controller {
 
 			foreach ($results as $result) {
 				if ($result['image']) {
-					$image = $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_height')) : $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_height')));
 				} else {
-					$image = $this->model_tool_image->resize('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_height')) : $this->model_tool_image->resize('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_height')));
 				}
 
 				if ($this->customer->isLogged() || !$this->config->get('config_customer_price')) {
@@ -637,6 +643,7 @@ class ControllerProductProduct extends Controller {
 				}
 
 				$data['products'][] = array(
+                    'image_size' => $this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductImageSize(!empty($result['image']) ? $result['image'] : 'no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_related_height')) : array(),
 					'product_id'  => $result['product_id'],
 					'attributes'  => isset($related_card_attributes[(int)$result['product_id']]) ? $related_card_attributes[(int)$result['product_id']] : array(),
 					'can_buy'     => (int)$result['quantity'] > 0,
@@ -657,10 +664,11 @@ class ControllerProductProduct extends Controller {
 
 			if ($data['products']) {
 				$this->document->addStyle('catalog/view/javascript/codecart/modules/native-modules.css?v=3.0.6.0-9', 'stylesheet', 'screen', 'footer');
-				$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-7', 'footer');
+				$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-8', 'footer');
 			}
 			$data['text_previous_images'] = $this->language->get('text_previous_images');
 			$data['text_next_images'] = $this->language->get('text_next_images');
+			$data['text_gallery_photo'] = $this->language->get('text_gallery_photo');
 			$data['text_previous_related'] = $this->language->get('text_previous_related');
 			$data['text_next_related'] = $this->language->get('text_next_related');
 
@@ -684,7 +692,8 @@ class ControllerProductProduct extends Controller {
 			if ($this->config->get('config_codecart_structured_data_status')) {
 				$schema_url = $this->url->link('product/product', 'product_id=' . (int)$product_id);
 				$schema_currency = isset($this->session->data['currency']) ? (string)$this->session->data['currency'] : (string)$this->config->get('config_currency');
-				$schema_source_price = (!is_null($product_info['special']) && (float)$product_info['special'] >= 0) ? (float)$product_info['special'] : (float)$product_info['price'];
+				[$schema_normal, $schema_special] = \CodeCart\Core\MerchantData::offerPrices($product_info['price'],null,$product_info['special']);
+                $schema_source_price = $schema_special ?? $schema_normal;
 				$schema_tax_price = \CodeCart\Core\TaxDisplay::primaryValue($this->registry, $schema_source_price, (int)$product_info['tax_class_id'], $product_tax_display_mode);
 				$schema_price = $this->currency->format($schema_tax_price, $schema_currency, '', false);
 
@@ -704,12 +713,21 @@ class ControllerProductProduct extends Controller {
 						'priceCurrency' => $schema_currency,
 						'price' => number_format((float)$schema_price, max(0, (int)$this->currency->getDecimalPlace($schema_currency)), '.', ''),
 						'availability' => ((int)$product_info['quantity'] > 0) ? 'https://schema.org/InStock' : ($this->config->get('config_stock_checkout') ? 'https://schema.org/BackOrder' : 'https://schema.org/OutOfStock'),
-						'itemCondition' => 'https://schema.org/NewCondition',
-						'seller' => array('@id' => rtrim((string)(function_exists('codecart_is_https') && codecart_is_https((array)$this->request->server) ? $this->config->get('config_ssl') : $this->config->get('config_url')), '/') . '/#organization')
+						'itemCondition' => \CodeCart\Core\ProductCondition::schemaUrl($data['condition']),
+						'seller' => array('@id' => rtrim((string)(codecart_is_https((array)$this->request->server) ? $this->config->get('config_ssl') : $this->config->get('config_url')), '/') . '/#organization')
 					);
-				}
+                }
+                // Product-level shipping is opt-in and only for physical products
+                // covered by one unconditional, currency-matching merchant tariff.
+                if (isset($product_schema['offers']) && !empty($product_info['shipping'])) {
+                    require_once(DIR_SYSTEM . 'library/codecart/merchant_schema.php');
+                    $offer_shipping = CodeCartMerchantSchema::offerShipping($this->config, $schema_currency);
+                    if ($offer_shipping !== null) {
+                        $product_schema['offers']['shippingDetails'] = $offer_shipping;
+                    }
+                }
 
-				$schema_images = array();
+                $schema_images = array();
 				if (!empty($data['popup'])) {
 					$schema_images[] = $data['popup'];
 				}
@@ -735,14 +753,10 @@ class ControllerProductProduct extends Controller {
 					$product_schema['mpn'] = (string)$product_info['mpn'];
 				}
 
-				$gtin_candidates = array((string)$product_info['ean'], (string)$product_info['upc']);
-				foreach ($gtin_candidates as $gtin) {
-					$gtin = preg_replace('/\D+/', '', $gtin);
-					if (in_array(strlen($gtin), array(8, 12, 13, 14), true)) {
-						$product_schema['gtin' . strlen($gtin)] = $gtin;
-						break;
-					}
-				}
+                $gtin = \CodeCart\Core\MerchantData::gtin($product_info);
+                if ($gtin !== '') {
+                    $product_schema['gtin' . strlen($gtin)] = $gtin;
+                }
 
 				if ((int)$product_info['reviews'] > 0 && (float)$product_info['rating'] > 0) {
 					$product_schema['aggregateRating'] = array(
@@ -752,7 +766,14 @@ class ControllerProductProduct extends Controller {
 					);
 				}
 
-				$this->document->addStructuredData($product_schema, 'product');
+				if ($variantGroup && isset($product_schema['offers'])) {
+                    $variantSchema = \CodeCart\Core\MerchantData::variantSchema($variantGroup,(int)$product_id,$variantUrls);
+                    if ($variantSchema) {
+                        $product_schema = array_merge($product_schema,$variantSchema['product']);
+                        $this->document->addStructuredData($variantSchema['group'],'productgroup');
+                    }
+                }
+                $this->document->addStructuredData($product_schema, 'product');
 
 				$schema_breadcrumbs = array();
 				$schema_position = 1;
@@ -778,15 +799,41 @@ class ControllerProductProduct extends Controller {
 				$link_category_id = (int)array_pop($link_parts);
 			}
 			$data['internal_links'] = (new \CodeCart\Core\InternalLinking($this->registry))->product((int)$product_id, $link_category_id, (int)$product_info['manufacturer_id'], 8);
+			$data['description'] = \CodeCart\Core\ContextualLinking::forPage($this->registry,'product',(int)$product_id,(string)$data['description']);
 
+			$this->model_catalog_product->updateViewed($this->request->get['product_id']);
 
-			
+			\CodeCart\Core\InternalLinking::rememberCards($this->registry,$data['products']);
 			$data['column_left'] = $this->load->controller('common/column_left');
 			$data['column_right'] = $this->load->controller('common/column_right');
 			$data['content_top'] = $this->load->controller('common/content_top');
 			$data['content_bottom'] = $this->load->controller('common/content_bottom');
+			$data['internal_links'] = \CodeCart\Core\InternalLinking::excludeRendered($this->registry,$data['internal_links'],$data['products']);
 			$data['footer'] = $this->load->controller('common/footer');
+			try {
+                if (class_exists(\CodeCart\Core\Ga4Ecommerce::class) && \CodeCart\Core\Ga4Ecommerce::measurementId($this->config) !== '' && ($this->customer->isLogged() || !$this->config->get('config_customer_price'))) {
+                    $ga4_product = $product_info;
+                    $ga4_product['quantity'] = 1;
+                    if ($product_info['special'] !== null && $product_info['special'] !== '' && (float)$product_info['special'] >= 0) {
+                        $ga4_product['price'] = $product_info['special'];
+                    }
+                    $ga4_event = \CodeCart\Core\Ga4Ecommerce::cartEvent($this->registry, 'view_item', [$ga4_product]);
+                    if ($ga4_event) { $this->registry->set('codecart_ga4_page_events', [$ga4_event]); }
+                }
+            } catch (\Throwable $e) {
+                $this->log->write('GA4 product event unavailable.');
+            }
 			$data['header'] = $this->load->controller('common/header');
+			// Suppress the matching theme fallback only if this exact node was emitted.
+			$schemaTheme = $this->config->get('config_theme');
+			if ($schemaTheme === 'default') { $schemaTheme = $this->config->get('theme_default_directory'); }
+			if (isset($product_schema, $schema_breadcrumbs) && $schemaTheme === 'unishop2' && is_string($data['header'])) {
+				$schemaNodes = array('product' => $product_schema, 'breadcrumbs' => array('@type' => 'BreadcrumbList', 'itemListElement' => $schema_breadcrumbs));
+				foreach ($schemaNodes as $key => $schemaNode) {
+					$node = json_encode($schemaNode, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+					$data['cc_schema_' . $key] = $node !== false && strpos($data['header'], $node) !== false;
+				}
+			}
 
 			$data['public_documents'] = array();
             if ($this->config->get('codecart_public_documents_status')) {
@@ -877,6 +924,31 @@ class ControllerProductProduct extends Controller {
 		}
 	}
 
+
+	private function addOptionCalendarAssets(bool $has_datetime_option): void {
+		if (!$has_datetime_option) {
+			return;
+		}
+
+		$theme_directory = $this->config->get('config_theme');
+		if ($theme_directory === 'default') {
+			$theme_directory = $this->config->get('theme_default_directory');
+		}
+
+		if ($theme_directory === 'unishop2') {
+			$theme_root = DIR_TEMPLATE . 'unishop2/';
+			// UniShop2's product template initializes its own picker on these fields.
+			if (is_file($theme_root . 'template/product/product.twig')
+				&& is_file($theme_root . 'js/datetimepicker/moment/moment.min.js')
+				&& is_file($theme_root . 'js/datetimepicker/bootstrap-datetimepicker.min.js')) {
+				return;
+			}
+		}
+
+		$this->document->addStyle('catalog/view/javascript/datetimepicker/codecart-native-datetimepicker.css?v=3.0.6.0-dtp191');
+		$this->document->addScript('catalog/view/javascript/datetimepicker/language/calendar-locales.js?v=1.9.1');
+		$this->document->addScript('catalog/view/javascript/datetimepicker/codecart-native-datetimepicker.js?v=3.0.6.0-dtp191');
+	}
 
 	public function pricePreview() {
 		$this->load->language('product/product');
@@ -976,12 +1048,13 @@ class ControllerProductProduct extends Controller {
 			$json['error'] = $this->language->get('error_product');
 		} else {
 			$guard = new \CodeCart\Core\FormGuard($this->registry);
-			$rate = $guard->consume('product_review', 40, 600, 2);
+			$rate = $guard->consume('product_review', 10, 600, 2);
 
 			if (!$rate['allowed']) {
 				$json['error'] = $this->language->get('error_rate_limit');
 				$this->response->setStatusCode(429);
 				$this->response->addHeader('Retry-After: ' . (int)$rate['retry_after']);
+				\CodeCart\Core\MailAudit::blocked('product_review', 'rate_limit');
 			}
 
 			$this->load->model('catalog/product');
@@ -1010,6 +1083,7 @@ class ControllerProductProduct extends Controller {
 				if ($captcha) {
 					$json['error'] = $captcha;
 					$json['captcha_error'] = $captcha;
+					\CodeCart\Core\MailAudit::blocked('product_review', 'captcha');
 				}
 			}
 
@@ -1057,44 +1131,34 @@ class ControllerProductProduct extends Controller {
 		$json = array();
 
 		if ($product_info && $recurring_info) {
-			if (!$json) {
-				$frequencies = array(
-					'day'        => $this->language->get('text_day'),
-					'week'       => $this->language->get('text_week'),
-					'semi_month' => $this->language->get('text_semi_month'),
-					'month'      => $this->language->get('text_month'),
-					'year'       => $this->language->get('text_year'),
-				);
+			$frequencies = array(
+				'day'        => $this->language->get('text_day'),
+				'week'       => $this->language->get('text_week'),
+				'semi_month' => $this->language->get('text_semi_month'),
+				'month'      => $this->language->get('text_month'),
+				'year'       => $this->language->get('text_year'),
+			);
 
-				if ($recurring_info['trial_status'] == 1) {
-					$price = $this->currency->format($this->tax->calculate($recurring_info['trial_price'] * $quantity, $product_info['tax_class_id'], $this->config->get('config_tax')), $this->session->data['currency']);
-					$trial_text = sprintf($this->language->get('text_trial_description'), $price, $recurring_info['trial_cycle'], $frequencies[$recurring_info['trial_frequency']], $recurring_info['trial_duration']) . ' ';
-				} else {
-					$trial_text = '';
-				}
-
-				$price = $this->currency->format($this->tax->calculate($recurring_info['price'] * $quantity, $product_info['tax_class_id'], $this->config->get('config_tax')), $this->session->data['currency']);
-
-				if ($recurring_info['duration']) {
-					$text = $trial_text . sprintf($this->language->get('text_payment_description'), $price, $recurring_info['cycle'], $frequencies[$recurring_info['frequency']], $recurring_info['duration']);
-				} else {
-					$text = $trial_text . sprintf($this->language->get('text_payment_cancel'), $price, $recurring_info['cycle'], $frequencies[$recurring_info['frequency']], $recurring_info['duration']);
-				}
-
-				$json['success'] = $text;
+			if ($recurring_info['trial_status'] == 1) {
+				$price = $this->currency->format($this->tax->calculate($recurring_info['trial_price'] * $quantity, $product_info['tax_class_id'], $this->config->get('config_tax')), $this->session->data['currency']);
+				$trial_text = sprintf($this->language->get('text_trial_description'), $price, $recurring_info['trial_cycle'], $frequencies[$recurring_info['trial_frequency']], $recurring_info['trial_duration']) . ' ';
+			} else {
+				$trial_text = '';
 			}
+
+			$price = $this->currency->format($this->tax->calculate($recurring_info['price'] * $quantity, $product_info['tax_class_id'], $this->config->get('config_tax')), $this->session->data['currency']);
+
+			if ($recurring_info['duration']) {
+				$text = $trial_text . sprintf($this->language->get('text_payment_description'), $price, $recurring_info['cycle'], $frequencies[$recurring_info['frequency']], $recurring_info['duration']);
+			} else {
+				$text = $trial_text . sprintf($this->language->get('text_payment_cancel'), $price, $recurring_info['cycle'], $frequencies[$recurring_info['frequency']], $recurring_info['duration']);
+			}
+
+			$json['success'] = $text;
 		}
 
 		$this->response->addHeader('Content-Type: application/json');
 		$this->response->setOutput(json_encode($json));
-	}
-	private function tableExistsForProductPage($table) {
-		$table = (string)$table;
-		if ($table === '' || !preg_match('/^[A-Za-z0-9_]+$/', $table)) {
-			return false;
-		}
-		$query = $this->db->query("SHOW TABLES LIKE '" . $this->db->escape(DB_PREFIX . $table) . "'");
-		return (bool)$query->num_rows;
 	}
 
 	public function stockNotify() {
@@ -1105,7 +1169,7 @@ class ControllerProductProduct extends Controller {
 		$options=isset($this->request->post['option']) && is_array($this->request->post['option']) ? $this->request->post['option'] : array();
 		$guard = new \CodeCart\Core\FormGuard($this->registry);
 		$rate = $guard->consume('stock_notify', 12, 600, 2);
-		if (!$rate['allowed']) { $json['error']=$this->language->get('error_rate_limit'); $this->response->setStatusCode(429); $this->response->addHeader('Retry-After: '.(int)$rate['retry_after']); }
+		if (!$rate['allowed']) { $json['error']=$this->language->get('error_rate_limit'); $this->response->setStatusCode(429); $this->response->addHeader('Retry-After: '.(int)$rate['retry_after']); \CodeCart\Core\MailAudit::blocked('stock_notify', 'rate_limit', $email); }
 		if ($this->request->server['REQUEST_METHOD'] !== 'POST') { $this->response->setStatusCode(405); $json['error']=$this->language->get('error_stock_notify'); }
 		if (!$product_id || !filter_var($email,FILTER_VALIDATE_EMAIL)) { $json['error']=$this->language->get('error_stock_notify_email'); }
 		$this->load->model('catalog/product');
@@ -1118,8 +1182,13 @@ class ControllerProductProduct extends Controller {
 		}
 		if (!$json) {
 			$customer_id=$this->customer->isLogged()?(int)$this->customer->getId():0;
-			$this->model_catalog_product->addStockNotification($product_id,$email,$customer_id,$selection);
-			$json['success']=$this->language->get('text_stock_notify_success');
+			try {
+				$this->model_catalog_product->addStockNotification($product_id,$email,$customer_id,$selection);
+				$json['success']=$this->language->get('text_stock_notify_success');
+			} catch (\Throwable $e) {
+				$this->log->write('Stock notify save failed: ' . $e->getMessage());
+				$json['error']=$this->language->get('error_stock_notify');
+			}
 		}
 		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
 		$this->response->setOutput(json_encode($json,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));

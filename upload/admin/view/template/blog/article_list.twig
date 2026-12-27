@@ -1,5 +1,75 @@
 {{ header }}{{ column_left }}
 <div id="content">
+<div id="cc-tree-config" data-cc-tree-url="{{ category_tree_edit_url }}" data-cc-tree-error="{{ tree_error }}"></div>
+<link rel="stylesheet" href="view/stylesheet/codecart-category-tree.css?v=3.0.6.1.13" />
+<script src="view/javascript/codecart/category-tree.js?v=3.0.6.1.4" defer></script>
+<link rel="stylesheet" href="view/stylesheet/codecart-catalog-quality.css?v=3.0.6.1.14" />
+<script src="view/javascript/codecart/catalog-quality.js?v=3.0.6.1.14" defer></script>
+<style>
+#ccp-blog-list .table {border-top:3px solid #0057d9;}
+#ccp-blog-list .table thead td {vertical-align:middle;border-right:1px solid #dce2eb;background:#f7faff;}
+#ccp-blog-list .table tbody td {vertical-align:middle;}
+#ccp-blog-list .ccp-blog-switch {display:inline-flex;vertical-align:middle;align-items:center;box-sizing:border-box;width:46px;height:25px;padding:3px;border:0;border-radius:20px;background:#b5c0ce;cursor:pointer;transition:background .15s ease;}
+#ccp-blog-list .ccp-blog-switch.is-on {background:#24a35b;}
+#ccp-blog-list .ccp-blog-switch .knob {display:block;width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .15s ease;}
+#ccp-blog-list .ccp-blog-switch.is-on .knob {transform:translateX(21px);}
+#ccp-blog-list .ccp-blog-switch:focus-visible {outline:2px solid #0057d9;outline-offset:2px;}
+#ccp-blog-list .ccp-blog-switch:disabled {opacity:.55;cursor:wait;}
+#ccp-blog-list td.ccp-blog-name-cell { min-width: 0; }
+#ccp-blog-list .ccp-blog-name-layout { display:flex!important; flex-wrap:nowrap!important; align-items:center; gap:8px; width:100%; max-width:100%; min-width:0; overflow:hidden; }
+#ccp-blog-list .ccp-blog-name-text { flex:1 1 0; width:0; max-width:100%; min-width:0; overflow:hidden!important; text-overflow:ellipsis!important; white-space:nowrap!important; display:block!important; }
+#ccp-blog-list .ccp-blog-name-layout > .cc-quality { flex:0 0 auto; margin:0 0 0 auto; }
+#ccp-blog-list .table { table-layout:fixed; width:100%; min-width:680px; }
+#ccp-blog-list .table:has(thead tr > td:nth-child(10)) {min-width:780px;}
+#ccp-blog-list #form-article, #ccp-blog-list .table-responsive { width:100%; min-width:0; max-width:100%; }
+#ccp-blog-list .table-responsive { overflow-x:auto!important; overscroll-behavior-x:contain; }
+#ccp-blog-list .table > :is(thead,tbody) > tr > td {padding:6px 4px;}
+/* Reserve only the space needed by the heading, adding room for active sorting. */
+#ccp-blog-list .table .ccp-blog-views {width:88px;text-align:right;}
+#ccp-blog-list .table > thead > tr > td.ccp-blog-views:has(> a:is(.asc,.desc)) {width:100px;}
+#ccp-blog-list .table > thead > tr > td.ccp-blog-views,
+#ccp-blog-list .table > thead > tr > td.ccp-blog-views > a {white-space:nowrap;overflow-wrap:normal;word-break:normal;}
+#ccp-blog-list .table .ccp-blog-action {width:100px;text-align:center;white-space:nowrap;}
+#ccp-blog-list .table thead td {white-space:normal;overflow-wrap:anywhere;}
+#ccp-blog-list .table thead td:first-child {width:28px!important; text-align:center;}
+#ccp-blog-list .table thead td:nth-child(2) {width:104px;}
+#ccp-blog-list .table thead td:has(a[href*='sort=p.sort_order']) {width:90px;}
+#ccp-blog-list .table thead td:has(a[href*='sort=p.status']) {width:64px;}
+#ccp-blog-list .table thead td:has(a[href*='sort=p.noindex']) {width:76px;}
+#ccp-blog-list .table thead td:has(a[href*='sort=p.date_added']) {width:86px;}
+#ccp-blog-list .table tbody td:nth-child(2) img {max-width:100%!important;height:auto;}
+#ccp-blog-list .table thead td:first-child input,
+#ccp-blog-list .table tbody td:first-child input {display:block;float:none;margin:2px auto 0;}
+#ccp-blog-list .table thead td:has(a[href*='sort=pd.name']) {width:auto;min-width:0;}
+#ccp-blog-list .table thead td:has(a[href*='sort=p.sort_order']) > a {white-space:normal;}
+#ccp-blog-list .table thead td:last-child,
+#ccp-blog-list .table tbody td:has(> a.btn > i.fa-eye) {text-align:center;}
+#ccp-blog-list .table tbody td:has(.cc-category-sort-wrap),
+#ccp-blog-list .table tbody td:has(.ccp-blog-switch) {white-space:nowrap;}
+#ccp-blog-list .table tbody td:has(> a.btn > i.fa-eye) {white-space:nowrap;}
+#ccp-blog-list .table thead td {overflow-wrap:normal;word-break:normal;}
+@media(max-width:991px) {
+  #ccp-blog-list .table {min-width:590px;}
+  #ccp-blog-list .table:has(thead tr > td:nth-child(10)) {min-width:670px;}
+  #ccp-blog-list .table thead td:first-child {width:24px!important;}
+  #ccp-blog-list .table thead td:nth-child(2) {width:56px;}
+  #ccp-blog-list .table thead td:has(a[href*='sort=p.sort_order']) {width:58px;}
+  #ccp-blog-list .table thead td:has(a[href*='sort=p.status']),
+  #ccp-blog-list .table thead td:has(a[href*='sort=p.noindex']) {width:45px;}
+  #ccp-blog-list .table thead td:has(a[href*='sort=p.date_added']) {width:72px;}
+
+  #ccp-blog-list .ccp-blog-name-layout {gap:4px;flex-direction:column;align-items:flex-start;}
+  #ccp-blog-list .ccp-blog-name-text {flex:none;width:100%;}
+  #ccp-blog-list .ccp-blog-name-layout > .cc-quality {margin:0;}
+  #ccp-blog-list .ccp-blog-switch {width:34px;height:21px;}
+  #ccp-blog-list .ccp-blog-switch .knob {width:15px;height:15px;}
+  #ccp-blog-list .ccp-blog-switch.is-on .knob {transform:translateX(13px);}
+  #ccp-blog-list .cc-category-sort-wrap {gap:2px;}
+  #ccp-blog-list .cc-category-sort-wrap .cc-category-sort {width:29px!important;flex-basis:29px;padding:2px;}
+  #ccp-blog-list .cc-category-sort-wrap .cc-category-sort-pencil {width:17px;flex-basis:17px;padding:0;}
+}
+#ccp-blog-list .ccp-blog-name-layout {overflow:hidden;}
+</style>
   <div class="page-header">
     <div class="container-fluid">
       <div class="pull-right">
@@ -18,7 +88,7 @@
       </ul>
     </div>
   </div>
-  <div class="container-fluid">{% if error_warning %}
+  <div class="container-fluid" id="ccp-blog-list">{% if error_warning %}
     <div class="alert alert-danger alert-dismissible"><i class="fa fa-exclamation-circle"></i> {{ error_warning }}
       <button type="button" class="close" data-dismiss="alert">&times;</button>
     </div>
@@ -44,6 +114,15 @@
 			</div>
 			</div>
 			</div>  
+            <div class="form-group">
+              <label class="control-label" for="input-blog-category">{{ entry_filter_category }}</label>
+              <select name="filter_category_id" id="input-blog-category" class="form-control">
+                <option value="0">—</option>
+                {% for category in filter_blog_categories %}
+                <option value="{{ category.blog_category_id }}"{% if category.blog_category_id == filter_category_id %} selected="selected"{% endif %}>{{ category.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
             <div class="form-group">
               <label class="control-label" for="input-status">{{ entry_status }}</label>
               <select name="filter_status" id="input-status" class="form-control">
@@ -86,21 +165,23 @@
       <div class="col-md-9 col-md-pull-3 col-sm-12">
         <div class="panel panel-default">
           <div class="panel-heading">
-            <h3 class="panel-title"><i class="fa fa-list"></i> {{ text_list }}</h3>
+        <h3 class="panel-title"><i class="fa fa-list"></i> {{ text_list }}</h3>
           </div>
           <div class="panel-body">
             <form action="{{ delete }}" method="post" enctype="multipart/form-data" id="form-article">
               <div class="table-responsive">
-                <table class="table table-bordered table-hover">
+                <table class="table table-bordered table-hover cc-quality-table" data-quality-url="{{ quality_endpoint }}" data-quality-count="{{ quality_count_label }}">
                   <thead>
                     <tr>
                       <td style="width: 1px;" class="text-center"><input type="checkbox" onclick="$('input[name*=\'selected\']').prop('checked', this.checked);" /></td>
                       <td class="text-center">{{ column_image }}</td>
                       <td class="text-left">{% if sort == 'pd.name' %} <a href="{{ sort_name }}" class="{{ order|lower }}">{{ column_name }}</a> {% else %} <a href="{{ sort_name }}">{{ column_name }}</a> {% endif %}</td>
+                      <td class="text-right"><a href="{{ sort_order }}" class="{{ sort == 'p.sort_order' ? order|lower : '' }}">{{ tree_sort }}</a></td>
                       <td class="text-left">{% if sort == 'p.status' %} <a href="{{ sort_status }}" class="{{ order|lower }}">{{ column_status }}</a> {% else %} <a href="{{ sort_status }}">{{ column_status }}</a> {% endif %}</td>
                       <td class="text-left">{% if sort == 'p.noindex' %} <a href="{{ sort_noindex }}" class="{{ order|lower }}">{{ column_noindex }}</a> {% else %} <a href="{{ sort_noindex }}">{{ column_noindex }}</a> {% endif %}</td>
                       <td class="text-left">{% if sort == 'p.date_added' %} <a href="{{ sort_date_added }}" class="{{ order|lower }}">{{ column_date_added }}</a> {% else %} <a href="{{ sort_date_added }}">{{ column_date_added }}</a> {% endif %}</td>
-					  <td class="text-right">{{ column_action }}</td>
+					  <td class="text-right ccp-blog-views"><a href="{{ sort_viewed }}" class="{{ sort == 'p.viewed' ? order|lower : '' }}">{{ column_viewed }}</a></td>
+                      <td class="ccp-blog-action text-right">{{ column_action }}</td>
                     </tr>
                   </thead>
                   <tbody>
@@ -114,19 +195,21 @@
                       <input type="checkbox" name="selected[]" value="{{ article.article_id }}" />
                       {% endif %}</td>
                     <td class="text-center">{% if article.image %} <img src="{{ article.image }}" alt="{{ article.name }}" class="img-thumbnail codecart-blog-list-thumb" width="48" height="48" loading="lazy" /> {% else %} <span class="img-thumbnail list"><i class="fa fa-camera fa-2x"></i></span> {% endif %}</td>
-                    <td class="text-left">{{ article.name }}</td>
-                    <td class="text-left">{{ article.status }}</td>
-					<td class="text-left">{{ article.noindex }}</td>
+                    <td class="text-left ccp-blog-name-cell"><div class="ccp-blog-name-layout"><span class="ccp-blog-name-text" title="{{ article.name|striptags|e('html_attr') }}">{{ article.name }}</span><span class="cc-quality" data-quality-id="{{ article.article_id }}"><span class="cc-quality-score">···</span><span class="cc-quality-count" hidden></span></span></div></td>
+                    <td class="text-right"><span class="cc-category-sort-wrap"><input type="text" inputmode="numeric" pattern="-?[0-9]*" class="cc-category-sort" readonly="readonly" data-cc-sort-id="{{ article.article_id }}" data-cc-sort-expected="{{ article.sort_order }}" value="{{ article.sort_order }}" min="-999999" max="999999" step="1" title="{{ tree_sort }}" aria-label="{{ tree_sort }}: {{ article.name|striptags }}" /><button type="button" class="cc-category-sort-pencil" title="{{ tree_sort }}" aria-label="{{ tree_sort }}"><i class="fa fa-pencil" aria-hidden="true"></i></button></span></td>
+                    <td class="text-center">{% if blog_toggle_allowed %}<button type="button" class="ccp-blog-switch{{ article.status_value ? ' is-on' : '' }}" role="switch" data-id="{{ article.article_id }}" data-field="status" aria-checked="{{ article.status_value ? 'true' : 'false' }}" aria-label="{{ column_status }}: {{ article.status }}" title="{{ article.status }}" data-caption="{{ column_status }}" data-on="{{ text_enabled }}" data-off="{{ text_disabled }}"><span class="knob" aria-hidden="true"></span></button>{% else %}{{ article.status }}{% endif %}</td>
+					<td class="text-center">{% if blog_toggle_allowed %}<button type="button" class="ccp-blog-switch{{ article.noindex_value ? ' is-on' : '' }}" role="switch" data-id="{{ article.article_id }}" data-field="noindex" aria-checked="{{ article.noindex_value ? 'true' : 'false' }}" aria-label="{{ column_noindex }}: {{ article.noindex }}" title="{{ article.noindex }}" data-caption="{{ column_noindex }}" data-on="{{ text_enabled }}" data-off="{{ text_disabled }}"><span class="knob" aria-hidden="true"></span></button>{% else %}{{ article.noindex }}{% endif %}</td>
                     <td class="text-left">{{ article.date_added }}</td>
-                    <td class="text-right">
-						<a target="_blank" href="{{ article.href_shop }}" data-toggle="tooltip" title="{{ button_shop }}" class="btn btn-success"><i class="fa fa-eye"></i></a>
-						<a href="{{ article.edit }}" data-toggle="tooltip" title="{{ button_edit }}" class="btn btn-primary"><i class="fa fa-pencil"></i></a>
+                    <td class="text-right ccp-blog-views">{{ article.viewed }}</td>
+                    <td class="ccp-blog-action text-right">
+						<a target="_blank" href="{{ article.href_shop }}" data-toggle="tooltip" title="{{ button_shop }}" class="btn btn-success ccp-icon-action"><i class="fa fa-eye"></i></a>
+						<a href="{{ article.edit }}" data-toggle="tooltip" title="{{ button_edit }}" class="btn btn-primary ccp-icon-action"><i class="fa fa-pencil"></i></a>
 					</td>
                   </tr>
                   {% endfor %}
                   {% else %}
                   <tr>
-                    <td class="text-center" colspan="7">{{ text_no_results }}</td>
+                    <td class="ccp-blog-empty text-center" colspan="9">{{ text_no_results }}</td>
                   </tr>
                   {% endif %}
                     </tbody>
@@ -144,6 +227,24 @@
     </div>
   </div>
   <script type="text/javascript"><!--
+
+$(document).on('click', '#ccp-blog-list .ccp-blog-switch', function() {
+    var $btn = $(this), current = $btn.attr('aria-checked') === 'true', next = current ? '0' : '1';
+    if ($btn.prop('disabled')) { return; }
+    $btn.prop('disabled', true);
+    $.ajax({
+        url: '{{ blog_toggle_url|replace({'&amp;':'&'})|e('js') }}', type: 'POST', dataType: 'json',
+        data: {article_id: $btn.attr('data-id'), field: $btn.attr('data-field'), value: next}
+    }).done(function(result) {
+        if (result && result.success && Number(result.value) === Number(next)) {
+            var state = next === '1' ? $btn.attr('data-on') : $btn.attr('data-off');
+            $btn.toggleClass('is-on', next === '1').attr('aria-checked', next === '1' ? 'true' : 'false').attr('aria-label', $btn.attr('data-caption') + ': ' + state).attr('title', state);
+        } else {
+            window.alert('{{ text_blog_quick_save_failed|e('js') }}');
+        }
+    }).fail(function() { window.alert('{{ text_blog_quick_save_failed|e('js') }}'); })
+    .always(function() { $btn.prop('disabled', false); });
+});
 $('#button-filter').on('click', function() {
 	var url = '';
 
@@ -153,6 +254,8 @@ $('#button-filter').on('click', function() {
 		url += '&filter_name=' + encodeURIComponent(filter_name);
 	}
 
+	var blogCategory = $('#input-blog-category').val();
+    if (blogCategory && blogCategory !== '0') { url += '&filter_category_id=' + encodeURIComponent(blogCategory); }
 	var filter_status = $('select[name=\'filter_status\']').val();
 
 	if (filter_status !== '') {

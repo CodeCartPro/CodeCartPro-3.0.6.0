@@ -21,7 +21,7 @@ class ControllerAccountForgotten extends Controller {
 			$customer_info = $this->model_account_customer->getCustomerByEmail($this->request->post['email']);
 
 			// for better security use existing validated customer email address instead of the posted one
-			$this->model_account_customer->editCode($customer_info['email'], token(40));
+			$this->model_account_customer->editCode($customer_info['email'], codecart_reset_code());
 
 			$this->session->data['success'] = $this->language->get('text_success');
 
@@ -75,6 +75,7 @@ class ControllerAccountForgotten extends Controller {
         $guard = (new \CodeCart\Core\SpamService($this->registry))->consume('account_forgotten', 8, 3600, 5);
         if (empty($guard['allowed'])) {
             $this->error['warning'] = $this->language->get('error_rate');
+            \CodeCart\Core\MailAudit::blocked('account_forgotten', 'rate_limit', isset($this->request->post['email']) ? (string)$this->request->post['email'] : '');
             return false;
         }
 

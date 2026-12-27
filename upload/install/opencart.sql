@@ -1367,6 +1367,7 @@ CREATE TABLE `oc_custom_field_description` (
   `custom_field_id` int(11) NOT NULL,
   `language_id` int(11) NOT NULL,
   `name` varchar(128) NOT NULL,
+  `default_value` text NULL DEFAULT NULL,
   PRIMARY KEY (`custom_field_id`,`language_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -1516,7 +1517,8 @@ INSERT INTO `oc_event` (`event_id`, `code`, `trigger`, `action`, `status`) VALUE
 (33, 'admin_mail_forgotten', 'admin/model/user/user/editCode/after', 'mail/forgotten', 1);
 INSERT INTO `oc_event` (`event_id`, `code`, `trigger`, `action`, `status`) VALUES
 (34, 'codecart_structured_data', 'catalog/view/common/header/after', 'event/codecart/injectStructuredData', 1),
-(35, 'codecart_cookie_consent', 'catalog/view/common/footer/after', 'event/codecart/injectCookieConsent', 1);
+(35, 'codecart_cookie_consent', 'catalog/view/common/footer/after', 'event/codecart/injectCookieConsent', 1),
+(36, 'codecart_admin_audit', 'admin/model/*/after', 'event/codecart_audit/record', 1);
 
 -- --------------------------------------------------------
 --
@@ -2830,6 +2832,7 @@ CREATE TABLE `oc_product` (
   `image` varchar(255) DEFAULT NULL,
   `manufacturer_id` int(11) NOT NULL,
   `shipping` tinyint(1) NOT NULL DEFAULT '1',
+  `condition` varchar(12) NOT NULL DEFAULT 'new',
   `price` decimal(15,4) NOT NULL DEFAULT '0.0000',
   `points` int(8) NOT NULL DEFAULT '0',
   `tax_class_id` int(11) NOT NULL,
@@ -2849,7 +2852,15 @@ CREATE TABLE `oc_product` (
   `date_added` datetime NOT NULL,
   `date_modified` datetime NOT NULL,
   `noindex` tinyint(1) NOT NULL DEFAULT '1',
-  PRIMARY KEY (`product_id`)
+  PRIMARY KEY (`product_id`),
+  KEY `manufacturer_id` (`manufacturer_id`),
+  KEY `model` (`model`),
+  KEY `sku` (`sku`),
+  KEY `upc` (`upc`),
+  KEY `ean` (`ean`),
+  KEY `jan` (`jan`),
+  KEY `isbn` (`isbn`),
+  KEY `mpn` (`mpn`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -2955,7 +2966,8 @@ CREATE TABLE `oc_product_description` (
   `meta_keyword` varchar(255) NOT NULL,
 `meta_h1` varchar(255) NOT NULL,
   PRIMARY KEY (`product_id`,`language_id`),
-  KEY `name` (`name`(191))
+  KEY `name` (`name`(191)),
+  KEY `language_name` (`language_id`,`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -3171,6 +3183,20 @@ INSERT INTO `oc_product_option` (`product_option_id`, `product_id`, `option_id`,
 (221, 42, 9, '22:25', 1),
 (220, 42, 10, '2011-02-20 22:25', 1),
 (226, 30, 5, '', 1);
+
+-- --------------------------------------------------------
+--
+-- Table structure for table `oc_codecart_product_option_translation`
+--
+
+DROP TABLE IF EXISTS `oc_codecart_product_option_translation`;
+CREATE TABLE `oc_codecart_product_option_translation` (
+  `product_option_id` int(11) NOT NULL,
+  `language_id` int(11) NOT NULL,
+  `value` text NOT NULL,
+  PRIMARY KEY (`product_option_id`,`language_id`),
+  KEY `language_id` (`language_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 --
@@ -3765,6 +3791,10 @@ CREATE TABLE `oc_codecart_scheduler` (
   `route` varchar(255) NOT NULL,
   `args` mediumtext NOT NULL,
   `interval_seconds` int(11) NOT NULL DEFAULT '3600',
+  `schedule_mode` varchar(12) NOT NULL DEFAULT 'interval',
+  `schedule_days` tinyint unsigned NOT NULL DEFAULT '127',
+  `schedule_time` char(5) NOT NULL DEFAULT '03:00',
+  `schedule_expression` varchar(100) NOT NULL DEFAULT '',
   `status` tinyint(1) NOT NULL DEFAULT '1',
   `date_last` datetime DEFAULT NULL,
   `date_next` datetime NOT NULL,
@@ -3780,12 +3810,50 @@ CREATE TABLE `oc_codecart_scheduler` (
 
 INSERT INTO `oc_codecart_scheduler` (`code`,`route`,`args`,`interval_seconds`,`status`,`date_last`,`date_next`,`last_duration_ms`,`last_status`,`last_message`,`date_added`,`date_modified`) VALUES
 ('core.cart.cleanup','cron/cart','{}',3600,1,NULL,NOW(),0,'','',NOW(),NOW()),
+('core.cart.reminder','cron/cart_reminder','{}',300,0,NULL,NOW(),0,'','',NOW(),NOW()),
+('core.cart.guest_purge','cron/cart_guest_purge','{}',43200,0,NULL,NOW(),0,'','',NOW(),NOW()),
 ('core.currency.refresh','cron/currency','{}',86400,1,NULL,NOW(),0,'','',NOW(),NOW()),
 ('core.health.check','cron/health','{}',21600,1,NULL,NOW(),0,'','',NOW(),NOW()),
 ('core.security.cleanup','cron/security','{}',86400,1,NULL,NOW(),0,'','',NOW(),NOW()),
 ('core.stock.notify','cron/stock_notify','{}',300,1,NULL,NOW(),0,'','',NOW(),NOW()),
 ('core.mail.campaign','cron/mail_campaign','{}',60,1,NULL,NOW(),0,'','',NOW(),NOW()),
-('core.queue.worker','cron/queue_worker','{}',60,1,NULL,NOW(),0,'','',NOW(),NOW());
+('core.queue.worker','cron/queue_worker','{}',60,1,NULL,NOW(),0,'','',NOW(),NOW()),
+('core.backup.database','cron/backup','{"keep":7}',86400,0,NULL,NOW(),0,'','',NOW(),NOW());
+
+DROP TABLE IF EXISTS `oc_codecart_scheduler_history`;
+CREATE TABLE `oc_codecart_scheduler_history` (
+  `history_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `scheduler_id` int(11) NOT NULL,
+  `task_code` varchar(128) NOT NULL,
+  `source` varchar(16) NOT NULL,
+  `result` varchar(16) NOT NULL,
+  `duration_ms` int(10) unsigned NOT NULL DEFAULT '0',
+  `message` varchar(1000) NOT NULL DEFAULT '',
+  `date_added` datetime NOT NULL,
+  PRIMARY KEY (`history_id`),
+  KEY `task_recent` (`scheduler_id`,`history_id`),
+  KEY `date_added` (`date_added`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Per-administrator admin-interface language preference (new installs).
+-- Existing stores receive the same idempotent table through Migration 42.
+DROP TABLE IF EXISTS `oc_codecart_admin_language`;
+CREATE TABLE `oc_codecart_admin_language` (
+  `user_id` int(11) NOT NULL,
+  `language_code` varchar(16) NOT NULL,
+  `date_modified` datetime NOT NULL,
+  PRIMARY KEY (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `oc_codecart_scheduler_heartbeat`;
+CREATE TABLE `oc_codecart_scheduler_heartbeat` (
+  `source` varchar(16) NOT NULL,
+  `date_last` datetime NOT NULL,
+  `last_status` varchar(16) NOT NULL,
+  `processed` int(10) unsigned NOT NULL DEFAULT '0',
+  `failed` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`source`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `oc_codecart_queue`;
 CREATE TABLE `oc_codecart_queue` (
@@ -4295,6 +4363,7 @@ INSERT INTO `oc_setting` (`store_id`, `code`, `key`, `value`, `serialized`) VALU
 (0, 'config', 'config_checkout_field_postcode_mode', 'required', 0),
 (0, 'config', 'config_checkout_field_telephone_mode', 'required', 0),
 (0, 'config', 'config_checkout_field_zone_mode', 'required', 0),
+(0, 'config', 'config_codecart_structured_data_status', '1', 0),
 (0, 'config', 'config_cookie_consent_accent_color', '#0b6fd3', 0),
 (0, 'config', 'config_cookie_consent_custom_icon', '', 0),
 (0, 'config', 'config_cookie_consent_days', '180', 0),
@@ -9460,7 +9529,8 @@ CREATE TABLE `oc_article_description` (
 `meta_h1` varchar(255) NOT NULL,
 `tag` text NOT NULL,
 PRIMARY KEY (`article_id`,`language_id`),
-KEY `name` (`name`(191))
+KEY `name` (`name`(191)),
+FULLTEXT KEY `cc_relation_topic` (`name`,`tag`,`meta_keyword`,`meta_description`,`description`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -9498,7 +9568,7 @@ INSERT INTO `oc_article_description` (`article_id`, `language_id`, `name`, `desc
 &lt;h2&gt;Безпека та зрозумілі сторінки помилок&lt;/h2&gt;
 &lt;p&gt;Адміністративні дії перевіряють сесію, токен і права доступу. У системі передбачено контроль завантажень, діагностику середовища та захист службового сховища. Відвідувач отримує оформлені сторінки 404, технічного обслуговування й безпечний резервний екран 500 замість необроблених подробиць PHP-помилки. Адміністратор може дослідити технічну причину через журнали й діагностику.&lt;/p&gt;
 &lt;h2&gt;Технічні характеристики й межі сумісності&lt;/h2&gt;
-&lt;ul&gt;&lt;li&gt;Основа: екосистема OpenCart 3.x / ocStore, PHP, MySQL або MariaDB, Twig і Bootstrap 3.&lt;/li&gt;&lt;li&gt;Для сумісності з наявними модулями рекомендований діапазон PHP 8.1–8.3; ядро також перевіряється у CI на PHP 8.4 та 8.5.&lt;/li&gt;&lt;li&gt;Нові штатні таблиці використовують InnoDB та utf8mb4.&lt;/li&gt;&lt;li&gt;Інтерфейс підтримує українську, англійську та російську локалізації; мовний набір магазину налаштовується окремо.&lt;/li&gt;&lt;li&gt;Перевірки оновлення охоплюють ocStore 3.0.4.1, OpenCart 3.0.5.1 та ocStore 3.0.5.0-Beta.&lt;/li&gt;&lt;li&gt;Активні теми й налаштування чинних магазинів зберігаються під час оновлення; на чистому встановленні активується CodeCart Theme.&lt;/li&gt;&lt;/ul&gt;
+&lt;ul&gt;&lt;li&gt;Основа: екосистема OpenCart 3.x / ocStore, PHP, MySQL або MariaDB, Twig і Bootstrap 3.&lt;/li&gt;&lt;li&gt;Підтримуваний діапазон ядра — PHP 8.2–8.6; сумісність сторонніх модулів і шаблонів потрібно перевіряти окремо. PHP 8.1 не підтримується.&lt;/li&gt;&lt;li&gt;Нові штатні таблиці використовують InnoDB та utf8mb4.&lt;/li&gt;&lt;li&gt;Інтерфейс підтримує українську, англійську та російську локалізації; мовний набір магазину налаштовується окремо.&lt;/li&gt;&lt;li&gt;Перевірки оновлення охоплюють ocStore 3.0.4.1, OpenCart 3.0.5.1 та ocStore 3.0.5.0-Beta.&lt;/li&gt;&lt;li&gt;Активні теми й налаштування чинних магазинів зберігаються під час оновлення; на чистому встановленні активується CodeCart Theme.&lt;/li&gt;&lt;/ul&gt;
 &lt;p&gt;Комерційні теми, ionCube-пакети та інтеграції мають власні вимоги. Для UniShop2 перевірені контракти адаптера й окремий сценарій відсутньої статті; це не є сертифікацією повного оформлення та всіх поєднань модулів. Перед перенесенням робочого магазину варто перевірити його точну конфігурацію на тестовій копії.&lt;/p&gt;
 &lt;h2&gt;Що нового в актуальній серії збірок&lt;/h2&gt;
 &lt;p&gt;До останніх змін належать оформлені сторінки помилок, керований журнал втрачених адрес із ручними редиректами, захищений виклик cron, актуальні англійська й українська інструкції, посилання спільноти в адмінпанелі та перевірена упаковка залежностей. Виправлення інтерфейсу й функцій перевіряються разом із пов’язаними сценаріями, а готова збірка містить необхідні залежності для встановлення.&lt;/p&gt;
@@ -9515,7 +9585,7 @@ INSERT INTO `oc_article_description` (`article_id`, `language_id`, `name`, `desc
 &lt;table class=&quot;table table-bordered table-striped&quot;&gt;
 &lt;thead&gt;&lt;tr&gt;&lt;th&gt;Capability&lt;/th&gt;&lt;th&gt;OpenCart 3.0.5.x&lt;/th&gt;&lt;th&gt;ocStore 3.0.5.x&lt;/th&gt;&lt;th&gt;CodeCart PRO 3.0.6.x&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
 &lt;tbody&gt;
-&lt;tr&gt;&lt;td&gt;PHP&lt;/td&gt;&lt;td&gt;PHP 8.0–8.4&lt;/td&gt;&lt;td&gt;PHP 8.0–8.5&lt;/td&gt;&lt;td&gt;&lt;strong&gt;PHP 8.1–8.5&lt;/strong&gt;&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;PHP&lt;/td&gt;&lt;td&gt;PHP 8.0–8.4&lt;/td&gt;&lt;td&gt;PHP 8.0–8.5&lt;/td&gt;&lt;td&gt;&lt;strong&gt;PHP 8.2–8.6&lt;/strong&gt;&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;Extension architecture&lt;/td&gt;&lt;td&gt;MVC-L, OCMOD, Events&lt;/td&gt;&lt;td&gt;MVC-L, OCMOD, Events&lt;/td&gt;&lt;td&gt;&lt;strong&gt;Legacy + Modern Extensions, PSR-4, services, manifests&lt;/strong&gt;&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;System upgrades&lt;/td&gt;&lt;td&gt;Classic installer&lt;/td&gt;&lt;td&gt;Classic installer&lt;/td&gt;&lt;td&gt;&lt;strong&gt;Installer 2.0, preflight, controlled migration and idempotent reruns&lt;/strong&gt;&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;Checkout reliability&lt;/td&gt;&lt;td&gt;Standard flow&lt;/td&gt;&lt;td&gt;Standard flow&lt;/td&gt;&lt;td&gt;&lt;strong&gt;Transactions, locking, idempotency and duplicate-callback protection&lt;/strong&gt;&lt;/td&gt;&lt;/tr&gt;
@@ -9943,8 +10013,8 @@ INSERT INTO `oc_setting` (`store_id`, `code`, `key`, `value`, `serialized`) VALU
 (0, 'codecart_relation', 'codecart_relation_use_attributes', '1', 0);
 
 -- CodeCart PRO core schema marker
-INSERT INTO `oc_setting` (`store_id`, `code`, `key`, `value`, `serialized`) VALUES (0, 'codecart_core', 'codecart_core_schema_version', '3.0.6.0', 0);
-INSERT INTO `oc_setting` (`store_id`, `code`, `key`, `value`, `serialized`) VALUES (0, 'codecart_core', 'codecart_presentation_schema_version', '32', 0);
+INSERT INTO `oc_setting` (`store_id`, `code`, `key`, `value`, `serialized`) VALUES (0, 'codecart_core', 'codecart_core_schema_version', '3.0.6.1', 0);
+INSERT INTO `oc_setting` (`store_id`, `code`, `key`, `value`, `serialized`) VALUES (0, 'codecart_core', 'codecart_presentation_schema_version', '36', 0);
 INSERT INTO `oc_setting` (`store_id`, `code`, `key`, `value`, `serialized`) VALUES (0, 'codecart_core', 'codecart_setting_serialized_default', '1', 0);
 
 
@@ -9967,7 +10037,7 @@ CREATE TABLE `oc_mail_campaign_queue` (
   UNIQUE KEY `unsubscribe_token` (`unsubscribe_token`),
   KEY `campaign_status` (`campaign_id`,`status`),
   KEY `status_added` (`status`,`date_added`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `oc_mail_campaign`;
 CREATE TABLE `oc_mail_campaign` (
@@ -9989,7 +10059,7 @@ CREATE TABLE `oc_mail_campaign` (
   PRIMARY KEY (`campaign_id`),
   KEY `status_added` (`status`,`date_added`),
   KEY `store_id` (`store_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `oc_mail_suppression`;
 CREATE TABLE `oc_mail_suppression` (
@@ -9997,7 +10067,7 @@ CREATE TABLE `oc_mail_suppression` (
   `reason` varchar(32) NOT NULL DEFAULT 'unsubscribe',
   `date_added` datetime NOT NULL,
   PRIMARY KEY (`email`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `oc_stock_notify`;
 CREATE TABLE `oc_stock_notify` (
@@ -10019,7 +10089,69 @@ CREATE TABLE `oc_stock_notify` (
   UNIQUE KEY `uniq_product_email_option` (`product_id`,`store_id`,`email`,`option_hash`),
   KEY `status_product` (`status`,`product_id`),
   KEY `customer_id` (`customer_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `oc_codecart_mail_audit`;
+CREATE TABLE `oc_codecart_mail_audit` (
+  `audit_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `store_id` int(11) NOT NULL DEFAULT '0',
+  `date_added` datetime NOT NULL,
+  `engine` varchar(12) NOT NULL DEFAULT '',
+  `sender_email` varchar(190) NOT NULL DEFAULT '',
+  `recipient_email` text NOT NULL,
+  `subject` varchar(255) NOT NULL DEFAULT '',
+  `source` varchar(128) NOT NULL DEFAULT '',
+  `status` varchar(16) NOT NULL DEFAULT '',
+  `error_type` varchar(48) NOT NULL DEFAULT '',
+  `remote_ip` varchar(45) NOT NULL DEFAULT '',
+  `event_key` char(64) DEFAULT NULL,
+  `attempts` int(10) unsigned NOT NULL DEFAULT '1',
+  PRIMARY KEY (`audit_id`),
+  UNIQUE KEY `idx_event_bucket` (`event_key`),
+  KEY `idx_date` (`date_added`),
+  KEY `idx_status_date` (`status`,`date_added`),
+  KEY `idx_store_date` (`store_id`,`date_added`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `oc_codecart_product_photo_scan`;
+CREATE TABLE `oc_codecart_product_photo_scan` (
+  `scan_id` TINYINT UNSIGNED NOT NULL,
+  `generation` INT UNSIGNED NOT NULL DEFAULT 0,
+  `result_generation` INT UNSIGNED DEFAULT NULL,
+  `last_product_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `max_product_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `total` INT UNSIGNED NOT NULL DEFAULT 0,
+  `checked` INT UNSIGNED NOT NULL DEFAULT 0,
+  `matched` INT UNSIGNED NOT NULL DEFAULT 0,
+  `skipped` INT UNSIGNED NOT NULL DEFAULT 0,
+  `started_at` DATETIME DEFAULT NULL,
+  `finished_at` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`scan_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+DROP TABLE IF EXISTS `oc_codecart_product_photo_match`;
+CREATE TABLE `oc_codecart_product_photo_match` (
+  `slot` TINYINT UNSIGNED NOT NULL,
+  `product_id` INT UNSIGNED NOT NULL,
+  `generation` INT UNSIGNED NOT NULL,
+  `image` VARCHAR(255) NOT NULL,
+  PRIMARY KEY (`product_id`, `slot`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO `oc_codecart_product_photo_scan` (`scan_id`) VALUES (1);
+
+DROP TABLE IF EXISTS `oc_codecart_search_query`;
+CREATE TABLE `oc_codecart_search_query` (
+  `day` date NOT NULL,
+  `store_id` int(11) NOT NULL DEFAULT '0',
+  `language_id` int(11) NOT NULL DEFAULT '0',
+  `query_hash` char(64) NOT NULL,
+  `query_text` varchar(190) NOT NULL,
+  `searches` int(10) unsigned NOT NULL DEFAULT '0',
+  `zero_results` int(10) unsigned NOT NULL DEFAULT '0',
+  `corrected` int(10) unsigned NOT NULL DEFAULT '0',
+  `corrected_to` varchar(190) NOT NULL DEFAULT '',
+  PRIMARY KEY (`day`,`store_id`,`language_id`,`query_hash`),
+  KEY `day_zero` (`day`,`zero_results`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- CodeCart built-in public documents and download statistics (Build 2.0.7)
 CREATE TABLE `oc_codecart_public_document` (

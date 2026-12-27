@@ -36,10 +36,18 @@ class ControllerExtensionModuleFeaturedArticle extends Controller {
         $data['show_dots'] = !isset($setting['show_dots']) || !empty($setting['show_dots']) ? 1 : 0;
         $data['loop'] = !isset($setting['loop']) || !empty($setting['loop']) ? 1 : 0;
         $data['carousel_step'] = (isset($setting['carousel_step']) && $setting['carousel_step'] === 'page') ? 'page' : 'item';
-        $data['articles'] = array();
+        		$data['blog_show_date'] = $this->config->get('configblog_show_date') === null || (bool)$this->config->get('configblog_show_date');
+		$data['blog_show_reviews'] = $this->config->get('configblog_show_reviews') === null || (bool)$this->config->get('configblog_show_reviews');
+		$data['blog_show_views'] = $this->config->get('configblog_show_views') === null || (bool)$this->config->get('configblog_show_views');
+		$data['articles'] = array();
         $results = array();
 
-        if (isset($this->request->get['product_id'])) {
+        if ($this->registry->get('codecart_relation_featured_article_rendered')) { return ''; }
+        $unified = (new \CodeCart\Core\RelationLayer($this->registry))->recommendedArticleCardsForRoute($this->request->get,$limit);
+        if ($unified !== null) {
+            if ($this->registry->get('codecart_relation_native_article_cards')) { return ''; }
+            $results = $this->model_blog_article->hydrateRelationArticleCards($unified);
+        } elseif (isset($this->request->get['product_id'])) {
             $productId = (int)$this->request->get['product_id'];
             $results = $this->model_blog_article->getArticleRelatedByProduct(array(
                 'product_id' => $productId,
@@ -74,6 +82,7 @@ class ControllerExtensionModuleFeaturedArticle extends Controller {
             }
         }
 
+        if ($unified !== null) { $results = \CodeCart\Core\InternalLinking::selectAutomaticCards($this->registry,$results,$limit,'article'); }
         if (!$results) { return ''; }
         $descriptionLength = (int)$this->config->get('configblog_article_description_length');
         if ($descriptionLength < 1) { $descriptionLength = 100; }
@@ -94,7 +103,7 @@ class ControllerExtensionModuleFeaturedArticle extends Controller {
                 'viewed' => (int)$result['viewed'],
                 'reviews' => sprintf($this->language->get('text_reviews'), (int)$result['reviews']),
                 'rating' => $reviewStatus ? $result['rating'] : false,
-                'href' => $this->url->link('blog/article', 'article_id=' . (int)$result['article_id'])
+                'href' => (($result['_source'] ?? 'article') === 'news') ? $this->url->link('information/uni_news_story', 'news_id=' . (int)$result['article_id']) : $this->url->link('blog/article', 'article_id=' . (int)$result['article_id'])
             );
         }
 
@@ -103,8 +112,13 @@ class ControllerExtensionModuleFeaturedArticle extends Controller {
         }
 
         $this->document->addStyle('catalog/view/javascript/codecart/modules/native-modules.css?v=3.0.6.0-9');
-        $this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-7', 'footer');
+        $this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-8', 'footer');
 
-        return $this->load->view('extension/module/featured_article', $data);
+        $articlesHtml = $this->load->view('extension/module/featured_article', $data);
+        if (trim((string)$articlesHtml)!=='') {
+            \CodeCart\Core\InternalLinking::rememberCards($this->registry,$data['articles']);
+            if ($unified !== null) { $this->registry->set('codecart_relation_featured_article_rendered',true); }
+        }
+        return $articlesHtml;
     }
 }

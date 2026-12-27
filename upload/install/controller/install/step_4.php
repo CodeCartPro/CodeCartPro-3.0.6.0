@@ -1,12 +1,23 @@
 <?php
 class ControllerInstallStep4 extends Controller {
+    /** Seconds after config.php is written during which the final installer page stays reachable. */
+    private const FINISH_WINDOW = 1800;
+
     public function index() {
+        // The installer moves the session store to the secure storage once config.php exists, so session data from
+        // the previous step is not available here. Accept the page only while the installation has just finished.
+        $config = DIR_OPENCART . 'config.php';
+        if (is_file($config) && filesize($config) > 0 && time() - (int)filemtime($config) > self::FINISH_WINDOW) {
+            $this->response->redirect($this->url->link('upgrade/upgrade'));
+            return;
+        }
+
         $this->load->language('install/step_4');
         $this->document->setTitle($this->language->get('heading_title'));
         foreach (array('heading_title','text_step_4','text_ready','text_ready_description','text_catalog','text_admin','text_version','text_database','text_storage','text_admin_login','text_admin_login_help','error_warning') as $key) {
             $data[$key] = $this->language->get($key);
         }
-        $data['version'] = defined('VERSION') ? VERSION : '3.0.6.0';
+        $data['version'] = defined('VERSION') ? VERSION : '3.0.6.1';
         $data['php_version'] = PHP_VERSION;
         $data['database_summary'] = $this->databaseSummary();
         $data['storage_summary'] = $this->storageSummary();

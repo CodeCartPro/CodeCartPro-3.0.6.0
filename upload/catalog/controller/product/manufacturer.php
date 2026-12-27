@@ -87,10 +87,7 @@ class ControllerProductManufacturer extends Controller {
         $disallow_params = array();
 
         if ($this->config->get('config_noindex_disallow_params')) {
-            $params = explode ("\r\n", $this->config->get('config_noindex_disallow_params'));
-            if(!empty($params)) {
-                $disallow_params = $params;
-            }
+            $disallow_params = explode("\r\n", $this->config->get('config_noindex_disallow_params'));
         }
 
         if (isset($this->request->get['sort'])) {
@@ -111,8 +108,10 @@ class ControllerProductManufacturer extends Controller {
 			$order = 'ASC';
 		}
 
-		if (isset($this->request->get['page'])) {
-			$page = max(1, (int)$this->request->get['page']);
+		$rawPage=$this->request->get['page']??null;
+        if ($rawPage!==null) { $this->request->get['page']=\CodeCart\Core\SeoPolicy::pageNumber($rawPage); }
+        if (isset($this->request->get['page'])) {
+			$page = \CodeCart\Core\SeoPolicy::pageNumber($this->request->get['page']);
 		} else {
 			$page = 1;
 		}
@@ -206,7 +205,8 @@ class ControllerProductManufacturer extends Controller {
 
 			$data['products'] = array();
 
-			$filter_data = array(
+			$limit=max(1,min(10000,(int)$limit));
+        $filter_data = array(
 				'filter_manufacturer_id' => $manufacturer_id,
 				'sort'                   => $sort,
 				'order'                  => $order,
@@ -215,14 +215,15 @@ class ControllerProductManufacturer extends Controller {
 			);
 
 			$product_total = $this->model_catalog_product->getTotalProducts($filter_data);
+        if ((new \CodeCart\Core\SeoPolicy($this->registry))->handlePagination('product/manufacturer/info',$rawPage,(int)$product_total,(int)$limit)) { return; }
 
 			$results = $this->model_catalog_product->getProducts($filter_data);
 
 			$card_attributes = array();
-			$card_mode = (string)$this->config->get('theme_default_product_card_content');
-			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'attributes';
-			$card_attribute_limit = max(1, min(10, (int)$this->config->get('theme_default_product_card_attribute_limit')));
-			if (!$this->config->get('theme_default_product_card_attribute_limit')) { $card_attribute_limit = 3; }
+			$card_theme = 'theme_' . $this->config->get('config_theme') . '_';
+			$card_mode = (string)$this->config->get($card_theme . 'product_card_content');
+			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'both';
+			$card_attribute_limit = $this->config->get($card_theme . 'product_card_attribute_limit') ? max(1, min(10, (int)$this->config->get($card_theme . 'product_card_attribute_limit'))) : 4;
 			if (in_array($data['card_content'], array('attributes','both'), true) && $results) {
 				$product_ids = array();
 				foreach ($results as $card_product) { $product_ids[] = (int)$card_product['product_id']; }
@@ -231,9 +232,9 @@ class ControllerProductManufacturer extends Controller {
 
 			foreach ($results as $result) {
 				if ($result['image']) {
-					$image = $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')));
 				} else {
-					$image = $this->model_tool_image->resize('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : $this->model_tool_image->resize('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')));
 				}
 
 				if ($this->customer->isLogged() || !$this->config->get('config_customer_price')) {
@@ -252,13 +253,8 @@ class ControllerProductManufacturer extends Controller {
 
 				$tax = \CodeCart\Core\TaxDisplay::secondary($this->registry, $tax_price, (int)$result['tax_class_id'], isset($result['tax_display_mode']) ? $result['tax_display_mode'] : 'inherit');
 
-				if ($this->config->get('config_review_status')) {
-					$rating = (int)$result['rating'];
-				} else {
-					$rating = false;
-				}
-
 				$data['products'][] = array(
+                    'image_size' => $this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductImageSize(!empty($result['image']) ? $result['image'] : 'no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : array(),
 					'product_id'  => $result['product_id'],
 					'attributes'   => isset($card_attributes[(int)$result['product_id']]) ? $card_attributes[(int)$result['product_id']] : array(),
 					'can_buy'      => (int)$result['quantity'] > 0,
@@ -508,10 +504,6 @@ class ControllerProductManufacturer extends Controller {
 			);
 
 			$this->document->setTitle($this->language->get('text_error'));
-
-			$data['heading_title'] = $this->language->get('text_error');
-
-			$data['text_error'] = $this->language->get('text_error');
 
 			$data['continue'] = $this->url->link('common/home');
 

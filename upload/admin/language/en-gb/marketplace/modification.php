@@ -6,6 +6,14 @@ $_['heading_title']     = 'Modifications';
 $_['text_success']      = 'Success: You have modified modifications!';
 $_['text_refresh']      = 'Whenever you enable / disable or delete a modification you need to click the refresh button to rebuild your modification cache!';
 $_['text_list']         = 'Modification List';
+$_['button_bulk_enable'] = 'Enable selected modifications';
+$_['button_bulk_disable'] = 'Disable selected modifications';
+$_['text_bulk_enable_confirm'] = 'Enable all selected modifications? Refresh the modification cache afterwards to apply the changes.';
+$_['text_bulk_disable_confirm'] = 'Disable all selected modifications? Refresh the modification cache afterwards to apply the changes.';
+$_['text_bulk_enabled'] = 'Enabled selected modifications: %d. Refresh the modification cache to apply the changes.';
+$_['text_bulk_disabled'] = 'Disabled selected modifications: %d. Refresh the modification cache to apply the changes.';
+$_['error_bulk_method'] = 'Use the selected-action buttons to submit a POST request.';
+$_['error_bulk_selected'] = 'Select valid modifications from the list. No changes were made.';
 
 $_['text_incompatible'] = 'Incompatible';
 $_['text_compatible_skips'] = 'Compatible / skips';
@@ -46,8 +54,9 @@ $_['text_summary_skipped'] = 'Optional skips';
 $_['text_summary_issues'] = 'Diagnostic entries';
 $_['text_last_refresh'] = 'Last cache refresh';
 $_['text_not_available'] = 'no data';
+$_['text_log_neutral'] = 'Neutral messages';
 $_['text_log_info'] = 'Information';
-$_['text_log_help'] = 'For each OCMOD the log shows target files, matched operations, optional skips, changed files and final result. On a blocking error the whole modification is rolled back and is not included in the active cache.';
+$_['text_log_help'] = 'For each OCMOD the log shows target files, matched operations, skipped operations, changed files and the final result. As in OpenCart 3, a search line that is not found skips the remaining operations of that file only, and a target file that does not exist is skipped. The whole modification is rolled back only for error="abort", an invalid operation or invalid generated PHP.';
 $_['text_log_tail'] = 'Showing the latest part of a large ocmod.log.';
 $_['text_changed_files_title'] = 'Changed files: %s';
 
@@ -109,3 +118,6 @@ $_['error_warning'] = 'Warning: Please check the form carefully for errors!';
 $_['text_filesystem_modifications'] = 'File-based OCMOD sources';
 $_['text_filesystem_readonly'] = 'Read-only. Managed as XML files, not through the extensions list.';
 $_['text_filesystem_source'] = 'Source file';
+
+$_['entry_search'] = 'Search by name, author, code or version';
+$_['button_search'] = 'Search';

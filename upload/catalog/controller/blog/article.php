@@ -3,7 +3,6 @@
 // *	@license	GNU General Public License version 3; see LICENSE.txt
 
 class ControllerBlogArticle extends Controller {
-	private $error = array(); 
 	
 	public function index() { 
 		$this->load->language('blog/article');
@@ -16,13 +15,13 @@ class ControllerBlogArticle extends Controller {
 			'separator' => false
 		);
 		
-		$configblog_name = $this->config->get('configblog_name');
-		
-		if (!empty($configblog_name)) {
-			$name = $this->config->get('configblog_name');
-		} else {
-			$name = $this->language->get('text_blog');
-		}
+		require_once(DIR_SYSTEM . 'library/codecart/src/BlogLocaleSeo.php');
+		$name = \CodeCart\Core\BlogLocaleSeo::resolve(
+			$this->config,
+			(int)$this->config->get('config_language_id'),
+			'name',
+			$this->language->get('text_blog')
+		);
 		
 		$data['breadcrumbs'][] = array(
 			'text' => $name,
@@ -57,27 +56,7 @@ class ControllerBlogArticle extends Controller {
 
 	
 
-	if (isset($this->request->get['filter_name']) || isset($this->request->get['filter_tag'])) {
-			$url = '';
-			
-			if (isset($this->request->get['filter_name'])) {
-				$url .= '&filter_name=' . $this->request->get['filter_name'];
-			}
-						
-			if (isset($this->request->get['filter_tag'])) {
-				$url .= '&filter_tag=' . $this->request->get['filter_tag'];
-			}
-						
-			if (isset($this->request->get['filter_description'])) {
-				$url .= '&filter_description=' . $this->request->get['filter_description'];
-			}
-			
-			if (isset($this->request->get['filter_news_id'])) {
-				$url .= '&filter_news_id=' . $this->request->get['filter_news_id'];
-			}	
-						
-		}
-		
+
 		$article_id = isset($this->request->get['article_id']) ? (int)$this->request->get['article_id'] : 0;
 		if ($article_id < 1) {
 			$article_id = 0;
@@ -131,25 +110,14 @@ class ControllerBlogArticle extends Controller {
 			$this->document->addLink($this->url->link('blog/article', 'article_id=' . $article_id), 'canonical');
 			$this->document->setOgType('article');
 			if (!empty($article_info['image']) && is_file(DIR_IMAGE . $article_info['image'])) {
-				$is_https = function_exists('codecart_is_https') ? codecart_is_https((array)$this->request->server) : (!empty($this->request->server['HTTPS']) && strtolower((string)$this->request->server['HTTPS']) !== 'off');
+				$is_https = codecart_is_https((array)$this->request->server);
 				$og_base = $is_https ? (string)$this->config->get('config_ssl') : (string)$this->config->get('config_url');
 				$this->document->setOgImage(rtrim($og_base, '/') . '/image/' . ltrim(str_replace('\\', '/', (string)$article_info['image']), '/'));
 			}
-			$gallery_engine = in_array((string)$this->config->get('config_theme'), array('default', 'codecart'), true) ? (string)$this->config->get('theme_default_gallery_engine') : 'magnific';
-			if (!in_array($gallery_engine, array('photoswipe', 'magnific'), true)) {
-				$gallery_engine = 'photoswipe';
-			}
-			$data['gallery_engine'] = $gallery_engine;
-			if ($gallery_engine === 'photoswipe') {
-				// Load PhotoSwipe in deterministic dependency order. The previous lazy
-				// first-click loader could race when a visitor opened image #2/#3 first.
-				$this->document->addStyle('catalog/view/javascript/photoswipe/photoswipe.css?v=' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.0'), 'stylesheet', 'screen', 'footer');
-				$this->document->addScript('catalog/view/javascript/photoswipe/photoswipe.umd.min.js?v=' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.0'), 'footer');
-				$this->document->addScript('catalog/view/javascript/photoswipe/photoswipe-lightbox.umd.min.js?v=' . (defined('CODECART_BUILD') ? CODECART_BUILD : '3.0.6.0'), 'footer');
-			} else {
-				$this->document->addScript('catalog/view/javascript/jquery/magnific/jquery.magnific-popup.min.js');
-				$this->document->addStyle('catalog/view/javascript/jquery/magnific/magnific-popup.css');
-			}
+			$data['gallery_engine'] = 'photoswipe';
+			$this->document->addStyle('catalog/view/javascript/photoswipe/photoswipe.css?v=5.4.4', 'stylesheet', 'screen', 'footer');
+			$this->document->addScript('catalog/view/javascript/photoswipe/photoswipe.umd.min.js?v=5.4.4', 'footer');
+			$this->document->addScript('catalog/view/javascript/photoswipe/photoswipe-lightbox.umd.min.js?v=5.4.4', 'footer');
 
 			if ($article_info['meta_h1']) {	
 				$data['heading_title'] = $article_info['meta_h1'];
@@ -189,6 +157,9 @@ class ControllerBlogArticle extends Controller {
 			$data['article_id'] = $article_id;
 			
 			$data['review_status'] = $this->config->get('configblog_review_status');
+			$data['blog_show_date'] = $this->config->get('configblog_show_date') === null || (bool)$this->config->get('configblog_show_date');
+			$data['blog_show_reviews'] = $this->config->get('configblog_show_reviews') === null || (bool)$this->config->get('configblog_show_reviews');
+			$data['blog_show_views'] = $this->config->get('configblog_show_views') === null || (bool)$this->config->get('configblog_show_views');
 			
 			if ($this->config->get('configblog_review_guest') || $this->customer->isLogged()) {
 				$data['review_guest'] = true;
@@ -224,7 +195,7 @@ class ControllerBlogArticle extends Controller {
 			$this->load->model('tool/image');
 			$article_image_width = max(760, (int)$this->config->get('configblog_image_article_width'));
 			$article_image_height = max(560, (int)$this->config->get('configblog_image_article_height'));
-			$image_base = function_exists('codecart_is_https') && codecart_is_https() ? (string)$this->config->get('config_ssl') : (string)$this->config->get('config_url');
+			$image_base = codecart_is_https() ? (string)$this->config->get('config_ssl') : (string)$this->config->get('config_url');
 
 			$data['popup_width'] = $article_image_width;
 			$data['popup_height'] = $article_image_height;
@@ -259,7 +230,11 @@ class ControllerBlogArticle extends Controller {
 			
 			$this->load->model('tool/image');
 			
-			$results = $this->model_blog_article->getArticleRelated($article_id);
+			$relationLayer = new \CodeCart\Core\RelationLayer($this->registry);
+			$results = $relationLayer->storefrontEnabled()
+				? $this->model_blog_article->hydrateRelationArticleCards($relationLayer->recommendedArticleCards('article',(int)$article_id, max(0,min(12,(int)($this->config->get('codecart_relation_article_limit') ?? 3)))))
+				: $this->model_blog_article->getArticleRelated($article_id);
+			if ($relationLayer->storefrontEnabled() && $results) { $this->registry->set('codecart_relation_native_article_cards', true); }
 			
 			foreach ($results as $result) {
 				if ($result['image']) {
@@ -283,7 +258,7 @@ class ControllerBlogArticle extends Controller {
 					'date_added'  => date($this->language->get('date_format_short'), strtotime($result['date_added'])),
 					'viewed'      => $result['viewed'],
 					'reviews'    => sprintf($this->language->get('text_reviews'), (int)$result['reviews']),
-					'href'    	 => $this->url->link('blog/article', 'article_id=' . $result['article_id']),
+					'href'    	 => (($result['_source'] ?? 'article') === 'news') ? $this->url->link('information/uni_news_story', 'news_id=' . (int)$result['article_id']) : $this->url->link('blog/article', 'article_id=' . (int)$result['article_id']),
 				);
 			}
 
@@ -291,12 +266,15 @@ class ControllerBlogArticle extends Controller {
 			$this->load->model('catalog/product');
 			$data['products'] = array();
 			
-			$results = $this->model_blog_article->getArticleRelatedProduct($article_id);
+			$results = $relationLayer->storefrontEnabled()
+				? $this->model_catalog_product->getProductCardsByIds($relationLayer->recommendedArticleProductIds('article',(int)$article_id,max(1,min(24,(int)($this->config->get('codecart_relation_product_limit') ?: 8)))))
+				: $this->model_blog_article->getArticleRelatedProduct($article_id);
+			if ($relationLayer->storefrontEnabled() && $results) { $this->registry->set('codecart_relation_native_product_cards', true); }
 			$blog_card_attributes = array();
-			$card_mode = (string)$this->config->get('theme_default_product_card_content');
-			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'attributes';
-			$card_attribute_limit = max(1, min(10, (int)$this->config->get('theme_default_product_card_attribute_limit')));
-			if (!$this->config->get('theme_default_product_card_attribute_limit')) { $card_attribute_limit = 3; }
+			$card_theme = 'theme_' . $this->config->get('config_theme') . '_';
+			$card_mode = (string)$this->config->get($card_theme . 'product_card_content');
+			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'both';
+			$card_attribute_limit = $this->config->get($card_theme . 'product_card_attribute_limit') ? max(1, min(10, (int)$this->config->get($card_theme . 'product_card_attribute_limit'))) : 4;
 			if (in_array($data['card_content'], array('attributes','both'), true) && $results) {
 				$blog_product_ids = array();
 				foreach ($results as $blog_product) { $blog_product_ids[] = (int)$blog_product['product_id']; }
@@ -356,7 +334,7 @@ class ControllerBlogArticle extends Controller {
 
 			if ($data['products'] || $data['articles']) {
 				$this->document->addStyle('catalog/view/javascript/codecart/modules/native-modules.css?v=3.0.6.0-9');
-				$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-7', 'footer');
+				$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-8', 'footer');
 			}
 			$data['text_previous_related'] = $this->language->get('text_previous_related');
 			$data['text_next_related'] = $this->language->get('text_next_related');
@@ -392,12 +370,15 @@ class ControllerBlogArticle extends Controller {
 			
 
 			if ($this->config->get('config_codecart_structured_data_status')) {
+				require_once(DIR_SYSTEM . 'library/codecart/schema_types.php');
+				$schema_type = CodeCartSchemaTypes::get($this->db, 'article', $article_id);
+				if ($schema_type === 'auto') { $schema_type = 'BlogPosting'; }
 				$schema_url = html_entity_decode($this->url->link('blog/article', 'article_id=' . (int)$article_id), ENT_QUOTES, 'UTF-8');
 				$modified_ts = strtotime((string)$article_info['date_modified']);
 				$published_ts = strtotime((string)$article_info['date_added']);
 				if (!$modified_ts || $modified_ts < 315532800) { $modified_ts = $published_ts; }
 				$article_schema = array(
-					'@type' => 'BlogPosting',
+					'@type' => $schema_type,
 					'@id' => $schema_url . '#article',
 					'mainEntityOfPage' => $schema_url,
 					'headline' => (string)$article_info['name'],
@@ -407,7 +388,7 @@ class ControllerBlogArticle extends Controller {
 					'author' => array('@type' => 'Organization', 'name' => (string)$this->config->get('config_name'))
 				);
 
-				$is_https = function_exists('codecart_is_https') ? codecart_is_https((array)$this->request->server) : (!empty($this->request->server['HTTPS']) && strtolower((string)$this->request->server['HTTPS']) !== 'off');
+				$is_https = codecart_is_https((array)$this->request->server);
 				$schema_base = $is_https ? (string)$this->config->get('config_ssl') : (string)$this->config->get('config_url');
 				$article_schema['publisher'] = array('@id' => rtrim($schema_base, '/') . '/#organization');
 
@@ -415,7 +396,9 @@ class ControllerBlogArticle extends Controller {
 					$article_schema['image'] = rtrim($schema_base, '/') . '/image/' . ltrim(str_replace('\\', '/', (string)$article_info['image']), '/');
 				}
 
-				$this->document->addStructuredData($article_schema, 'blog_article');
+				if ($schema_type !== 'none') {
+					$this->document->addStructuredData($article_schema, 'blog_article');
+				}
 
 				$schema_breadcrumbs = array();
 				$schema_position = 1;
@@ -432,13 +415,16 @@ class ControllerBlogArticle extends Controller {
 			$this->load->language('common/internal_links');
 			$data['text_internal_links'] = $this->language->get('text_internal_links');
 			$data['internal_links'] = (new \CodeCart\Core\InternalLinking($this->registry))->article($article_id, 8);
+			$data['description'] = \CodeCart\Core\ContextualLinking::forPage($this->registry,'article',(int)$article_id,(string)$data['description']);
 
 			$this->model_blog_article->updateViewed($article_id);
 
+			\CodeCart\Core\InternalLinking::rememberCards($this->registry,array_merge($data['products'],$data['articles']));
 			$data['column_left'] = $this->load->controller('common/column_left');
 			$data['column_right'] = $this->load->controller('common/column_right');
 			$data['content_top'] = $this->load->controller('common/content_top');
 			$data['content_bottom'] = $this->load->controller('common/content_bottom');
+			$data['internal_links'] = \CodeCart\Core\InternalLinking::excludeRendered($this->registry,$data['internal_links'],array_merge($data['products'],$data['articles']));
 			$data['footer'] = $this->load->controller('common/footer');
 			$data['header'] = $this->load->controller('common/header');
 			
@@ -472,10 +458,6 @@ class ControllerBlogArticle extends Controller {
 			);
 
 			$this->document->setTitle($this->language->get('text_error'));
-
-			$data['heading_title'] = $this->language->get('text_error');
-
-			$data['text_error'] = $this->language->get('text_error');
 
 			$data['button_continue'] = $this->language->get('button_continue');
 
@@ -519,17 +501,13 @@ class ControllerBlogArticle extends Controller {
 
 		$file = $this->resolveDownloadFile(isset($download_info['filename']) ? $download_info['filename'] : '');
 		if ($file === false) {
-			if ($this->log) {
-				$this->log->write('Blog download unavailable: article_id=' . $article_id . ', download_id=' . $download_id);
-			}
+			$this->log->write('Blog download unavailable: article_id=' . $article_id . ', download_id=' . $download_id);
 			$this->response->redirect($this->url->link('blog/article', 'article_id=' . $article_id));
 			return;
 		}
 
 		if (headers_sent()) {
-			if ($this->log) {
-				$this->log->write('Blog download aborted because response headers were already sent: article_id=' . $article_id . ', download_id=' . $download_id);
-			}
+			$this->log->write('Blog download aborted because response headers were already sent: article_id=' . $article_id . ', download_id=' . $download_id);
 			return;
 		}
 
@@ -636,11 +614,12 @@ class ControllerBlogArticle extends Controller {
 			$json['error'] = $this->language->get('text_error');
 		} else {
 			$guard = new \CodeCart\Core\FormGuard($this->registry);
-			$rate = $guard->consume('blog_review', 40, 600, 2);
+			$rate = $guard->consume('blog_review', 10, 600, 2);
 			if (!$rate['allowed']) {
 				$json['error'] = $this->language->get('error_rate_limit');
 				$this->response->setStatusCode(429);
 				$this->response->addHeader('Retry-After: ' . (int)$rate['retry_after']);
+				\CodeCart\Core\MailAudit::blocked('blog_review', 'rate_limit');
 			}
 
 			$this->load->model('blog/article');
@@ -667,6 +646,7 @@ class ControllerBlogArticle extends Controller {
 				if ($captcha) {
 					$json['error'] = $captcha;
 					$json['captcha_error'] = $captcha;
+					\CodeCart\Core\MailAudit::blocked('blog_review', 'captcha');
 				}
 			}
 

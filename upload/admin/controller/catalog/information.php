@@ -250,6 +250,11 @@ class ControllerCatalogInformation extends Controller {
 		$data['column_left'] = $this->load->controller('common/column_left');
 		$data['footer'] = $this->load->controller('common/footer');
 
+		$this->load->language('catalog/quality');
+		$data['quality_endpoint'] = str_replace('&amp;', '&', $this->url->link('catalog/information/quality', 'user_token=' . $this->session->data['user_token'], true));
+		$data['quality_toggle'] = $this->language->get('quality_toggle');
+		$data['quality_count_label'] = $this->language->get('quality_count');
+
 		$this->response->setOutput($this->load->view('catalog/information_list', $data));
 	}
 
@@ -345,6 +350,24 @@ class ControllerCatalogInformation extends Controller {
 			$data['information_description'] = array();
 		}
 		
+		require_once(DIR_SYSTEM . 'library/codecart/schema_types.php');
+		$schema_id = isset($this->request->get['information_id']) ? (int)$this->request->get['information_id'] : 0;
+		$data['schema_type'] = isset($this->request->post['schema_type'])
+			? CodeCartSchemaTypes::normalize('information', $this->request->post['schema_type'])
+			: CodeCartSchemaTypes::get($this->db, 'information', $schema_id);
+		$data['schema_type_options'] = array(
+			'auto' => $this->language->get('text_schema_auto'),
+			'WebPage' => $this->language->get('text_schema_webpage'),
+			'AboutPage' => $this->language->get('text_schema_aboutpage'),
+			'ContactPage' => $this->language->get('text_schema_contactpage'),
+			'FAQPage' => $this->language->get('text_schema_faqpage'),
+			'CollectionPage' => $this->language->get('text_schema_collectionpage'),
+			'Article' => $this->language->get('text_schema_article'),
+			'none' => $this->language->get('text_schema_none')
+		);
+		$data['entry_schema_type'] = $this->language->get('entry_schema_type');
+		$data['help_schema_type'] = $this->language->get('help_schema_type');
+
 		$language_id = $this->config->get('config_language_id');
 		if (isset($data['information_description'][$language_id]['title'])) {
 			$data['heading_title'] = $data['information_description'][$language_id]['title'];
@@ -581,4 +604,10 @@ class ControllerCatalogInformation extends Controller {
 
 		return !$this->error;
 	}
+	/** Read-only, bounded completeness details for currently visible catalog rows. */
+	public function quality() {
+		require_once(DIR_SYSTEM . 'library/codecart/src/CatalogQuality.php');
+		\CodeCart\Core\CatalogQuality::respond($this->registry, 'information');
+	}
+
 }

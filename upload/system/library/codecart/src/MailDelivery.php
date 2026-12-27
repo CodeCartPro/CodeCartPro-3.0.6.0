@@ -11,6 +11,11 @@ namespace CodeCart\Core;
 final class MailDelivery {
     public static function send($registry, $mail, $context = '', $storeId = null) {
         $context = self::context($context);
+        $strict = $registry && $registry->get('codecart_order_mail_render') === true;
+        if ($strict) {
+            $event = $registry->get('codecart_order_transition');
+            $context .= ':history:' . (int)$event['history_id'];
+        }
 
         // Existing background mail subsystems already own their delivery state
         // and must know the real SMTP result before marking a row as sent.
@@ -22,12 +27,14 @@ final class MailDelivery {
         // lifecycle is known to be persistent. This prevents a queued worker
         // from referencing a temporary file that has already disappeared.
         if (!is_object($mail) || !method_exists($mail, 'exportQueueData')) {
+            if ($strict) { throw new \RuntimeException('Order mail is not queueable.'); }
             return self::sendNow($registry, $mail, $context);
         }
 
         try {
             $message = $mail->exportQueueData();
             if (!empty($message['attachments'])) {
+                if ($strict) { throw new \RuntimeException('Order mail attachment requires a persistent delivery path.'); }
                 self::write($registry, 'Mail queue bypass [' . $context . ']: attachment-bearing message is delivered synchronously.');
                 return self::sendNow($registry, $mail, $context);
             }
@@ -51,16 +58,17 @@ final class MailDelivery {
                 throw new \RuntimeException('Database is not available for mail queue.');
             }
 
-            // Duplicate event/callback protection across requests. Different
-            // content (status/comment/reset token) produces a different hash.
-            $existing = $db->query("SELECT queue_id FROM `" . DB_PREFIX . "codecart_queue` WHERE code = '" . $db->escape($code) . "' AND status IN ('pending','processing','done') AND date_added >= DATE_SUB(NOW(), INTERVAL 1 DAY) ORDER BY queue_id DESC LIMIT 1");
-            if ($existing->num_rows) {
-                return true;
+            $queue = new Queue($registry);
+            if ($strict) {
+                // All messages and the render-completion record commit together.
+                $queue->enqueue($code, 'cron/mail_delivery', $payload, 20, null, 5);
+            } elseif (!$queue->enqueueUniqueMail($code, $payload)) {
+                self::write($registry, 'Mail enqueue is busy [' . $context . ']');
+                return false;
             }
-
-            (new Queue($registry))->enqueue($code, 'cron/mail_delivery', $payload, 20, null, 5);
             return true;
         } catch (\Throwable $e) {
+            if ($strict) { throw $e; }
             // Business actions must not lose notifications merely because the
             // queue infrastructure is temporarily unavailable. Fall back to the
             // current synchronous transport in this exceptional path only.
@@ -72,6 +80,9 @@ final class MailDelivery {
     public static function sendNow($registry, $mail, $context = '') {
         $context = self::context($context);
         try {
+            if (is_object($mail) && property_exists($mail, 'audit_context')) {
+                $mail->audit_context = $context;
+            }
             $result = $mail->send();
             if ($result === false) {
                 self::write($registry, 'Mail delivery failed [' . $context . ']: transport returned false; engine=' . self::engine($registry));
@@ -112,7 +123,7 @@ final class MailDelivery {
                 $db = $registry->get('db');
                 $q = $db->query("SELECT store_id FROM `" . DB_PREFIX . "order` WHERE order_id = '" . (int)$m[1] . "' LIMIT 1");
                 if ($q->num_rows) { $resolved = (int)$q->row['store_id']; }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { self::write($registry, 'Mail store lookup failed: ' . $e->getMessage()); }
         }
         return max(0, $resolved);
     }

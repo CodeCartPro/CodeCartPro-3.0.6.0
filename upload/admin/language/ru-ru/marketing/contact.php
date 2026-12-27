@@ -1,4 +1,9 @@
 <?php
+$_['help_template_branded'] = 'К письму автоматически добавляются адаптивная шапка с логотипом магазина, кнопка, подпись, контакты и персональная ссылка отписки. Предпросмотр соответствует реальному письму.';
+$_['text_template_save_copy'] = 'Сохранить отдельную копию встроенного шаблона';
+$_['text_preview_device'] = 'Режим просмотра';
+$_['text_preview_desktop'] = 'Компьютер';
+$_['text_preview_mobile'] = 'Телефон';
 // CodeCart PRO ru-ru language pack. Missing keys fall back to en-gb.
 $_['heading_title'] = 'Почтовая рассылка';
 $_['text_success'] = 'Сообщение успешно отправлено.';
@@ -62,3 +67,11 @@ $_['error_template_size'] = 'HTML-файл должен быть непусты�
 $_['error_template_encoding'] = 'HTML-файл должен использовать кодировку UTF-8.';
 $_['error_template_import'] = 'Не удалось загрузить HTML-файл. Проверьте права доступа и повторите попытку.';
 $_['error_template_html'] = 'Не удалось безопасно обработать HTML шаблона. Проверьте разметку и повторите попытку.';
+
+$_['text_template_settings'] = 'Настройки шаблона';
+$_['entry_header_color']     = 'Цвет шапки';
+$_['entry_button_color']     = 'Цвет кнопки';
+$_['button_template_upload'] = 'Загрузить HTML-файл шаблона';
+$_['button_brand_save']      = 'Сохранить цвета';
+$_['button_brand_reset']     = 'Сбросить цвета';
+$_['text_brand_saved']       = 'Цвета шаблона сохранены. Их получат все следующие рассылки.';

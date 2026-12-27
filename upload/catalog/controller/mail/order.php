@@ -81,7 +81,7 @@ class ControllerMailOrder extends Controller {
 
 		$email_logo_asset = class_exists('CodeCart\\Core\\EmailLogo')
 			? \CodeCart\Core\EmailLogo::prepare($email_logo, $order_info['store_url'])
-			: array('url' => $order_info['store_url'] . 'image/' . str_replace(' ', '%20', str_replace('\\', '/', $email_logo)), 'width' => 300, 'height' => 80, 'format' => '');
+			: array('url' => $order_info['store_url'] . 'image/' . str_replace(' ', '%20', str_replace('\\', '/', $email_logo)), 'width' => 300, 'height' => 80);
 		$data['logo'] = $email_logo_asset['url'];
 		$data['logo_width'] = (int)$email_logo_asset['width'];
 		$data['logo_height'] = (int)$email_logo_asset['height'];
@@ -158,19 +158,6 @@ class ControllerMailOrder extends Controller {
 			$format = '{firstname} {lastname}' . "\n" . '{company}' . "\n" . '{address_1}' . "\n" . '{address_2}' . "\n" . '{city} {postcode}' . "\n" . '{zone}' . "\n" . '{country}';
 		}
 
-		$find = array(
-			'{firstname}',
-			'{lastname}',
-			'{company}',
-			'{address_1}',
-			'{address_2}',
-			'{city}',
-			'{postcode}',
-			'{zone}',
-			'{zone_code}',
-			'{country}'
-		);
-
 		$replace = array(
 			'firstname' => $order_info['shipping_firstname'],
 			'lastname'  => $order_info['shipping_lastname'],
@@ -186,6 +173,22 @@ class ControllerMailOrder extends Controller {
 
 		$data['shipping_address'] = str_replace(array("\r\n", "\r", "\n"), '<br />', preg_replace(array("/\s\s+/", "/\r\r+/", "/\n\n+/"), '<br />', trim(str_replace($find, $replace, $format))));
 
+        // Billing and shipping remain separate in storage for OpenCart compatibility.
+        // Suppress the duplicate in customer emails only when all address fields match.
+        $address_fields = array('firstname', 'lastname', 'company', 'address_1', 'address_2', 'city', 'postcode', 'country', 'zone');
+        $same_address = true;
+        foreach ($address_fields as $field) {
+            $billing = preg_replace('/\\s+/u', ' ', trim((string)($order_info['payment_' . $field] ?? '')));
+            $shipping = preg_replace('/\\s+/u', ' ', trim((string)($order_info['shipping_' . $field] ?? '')));
+            if ($billing !== $shipping) { $same_address = false; break; }
+        }
+        if ((int)($order_info['payment_country_id'] ?? 0) !== (int)($order_info['shipping_country_id'] ?? 0)
+            || (int)($order_info['payment_zone_id'] ?? 0) !== (int)($order_info['shipping_zone_id'] ?? 0)) {
+            $same_address = false;
+        }
+        $data['same_address'] = $same_address;
+
+
 		$this->load->model('tool/upload');
 
 		// Products. Resolve product images in one query so the email remains fast for large orders.
@@ -199,10 +202,12 @@ class ControllerMailOrder extends Controller {
 			$this->load->model('tool/image');
 		}
 
+		$options_by_product = $this->model_checkout_order->getOrderOptionsByOrderId($order_info['order_id']);
+
 		foreach ($order_products as $order_product) {
 			$option_data = array();
 
-			$order_options = $this->model_checkout_order->getOrderOptions($order_info['order_id'], $order_product['order_product_id']);
+			$order_options = isset($options_by_product[(int)$order_product['order_product_id']]) ? $options_by_product[(int)$order_product['order_product_id']] : array();
 
 			foreach ($order_options as $order_option) {
 				if ($order_option['type'] != 'file') {
@@ -336,7 +341,7 @@ class ControllerMailOrder extends Controller {
 		}
 		$email_logo_asset = class_exists('CodeCart\Core\EmailLogo')
 			? \CodeCart\Core\EmailLogo::prepare($email_logo, $data['store_url'])
-			: array('url' => rtrim($data['store_url'], '/') . '/image/' . str_replace(' ', '%20', str_replace('\\', '/', $email_logo)), 'width' => 300, 'height' => 80, 'format' => '');
+			: array('url' => rtrim($data['store_url'], '/') . '/image/' . str_replace(' ', '%20', str_replace('\\', '/', $email_logo)), 'width' => 300, 'height' => 80);
 		$data['logo'] = $email_logo_asset['url'];
 		$data['logo_width'] = (int)$email_logo_asset['width'];
 		$data['logo_height'] = (int)$email_logo_asset['height'];
@@ -377,8 +382,6 @@ class ControllerMailOrder extends Controller {
 
 		$order_id = $transition['order_id'];
 		$order_status_id = $transition['new_order_status_id'];
-		$comment = $transition['comment'];
-		$notify = $transition['notify'];
 		$order_info = $this->model_checkout_order->getOrder($order_id);
 
 		if ($order_info && !$transition['old_order_status_id'] && $order_status_id && in_array('order', (array)$this->config->get('config_mail_alert'), true)) {	
@@ -411,11 +414,26 @@ class ControllerMailOrder extends Controller {
 			$data['products'] = array();
 
 			$order_products = $this->model_checkout_order->getOrderProducts($order_id);
+            // One image lookup for all ordered items, never N database queries.
+            $alert_product_ids = array();
+            foreach ($order_products as $ordered_item) {
+                $product_id = (int)($ordered_item['product_id'] ?? 0);
+                if ($product_id > 0) { $alert_product_ids[$product_id] = $product_id; }
+            }
+            $alert_images = array();
+            if ($alert_product_ids) {
+                $image_rows = $this->db->query("SELECT product_id, image FROM `" . DB_PREFIX . "product` WHERE product_id IN (" . implode(',', $alert_product_ids) . ")");
+                foreach ($image_rows->rows as $image_row) {
+                    $alert_images[(int)$image_row['product_id']] = (string)$image_row['image'];
+                }
+                $this->load->model('tool/image');
+            }
+			$options_by_product = $this->model_checkout_order->getOrderOptionsByOrderId($order_info['order_id']);
 
 			foreach ($order_products as $order_product) {
 				$option_data = array();
 				
-				$order_options = $this->model_checkout_order->getOrderOptions($order_info['order_id'], $order_product['order_product_id']);
+				$order_options = isset($options_by_product[(int)$order_product['order_product_id']]) ? $options_by_product[(int)$order_product['order_product_id']] : array();
 				
 				foreach ($order_options as $order_option) {
 					if ($order_option['type'] != 'file') {
@@ -436,7 +454,18 @@ class ControllerMailOrder extends Controller {
 					);					
 				}
 					
+                $alert_product_id = (int)($order_product['product_id'] ?? 0);
+                $alert_thumb = '';
+                if ($alert_product_id > 0 && !empty($alert_images[$alert_product_id])) {
+                    $alert_thumb = (string)$this->model_tool_image->display($alert_images[$alert_product_id], 80, 80);
+                }
+                $alert_href = $alert_product_id > 0
+                    ? rtrim((string)$order_info['store_url'], '/') . '/index.php?route=product/product&product_id=' . $alert_product_id
+                    : '';
+
 				$data['products'][] = array(
+                    'image'    => $alert_thumb,
+                    'href'     => $alert_href,
 					'name'     => $order_product['name'],
 					'model'    => $order_product['model'],
 					'quantity' => $order_product['quantity'],
@@ -477,7 +506,7 @@ class ControllerMailOrder extends Controller {
 			}
 			$email_logo_asset = class_exists('CodeCart\Core\EmailLogo')
 				? \CodeCart\Core\EmailLogo::prepare($email_logo, $data['store_url'])
-				: array('url' => rtrim($data['store_url'], '/') . '/image/' . str_replace(' ', '%20', str_replace('\\', '/', $email_logo)), 'width' => 300, 'height' => 80, 'format' => '');
+				: array('url' => rtrim($data['store_url'], '/') . '/image/' . str_replace(' ', '%20', str_replace('\\', '/', $email_logo)), 'width' => 300, 'height' => 80);
 			$data['logo'] = $email_logo_asset['url'];
 			$data['logo_width'] = (int)$email_logo_asset['width'];
 			$data['logo_height'] = (int)$email_logo_asset['height'];
@@ -507,8 +536,20 @@ class ControllerMailOrder extends Controller {
 		}
 	}
 
+	/** Invoked only by the protected queue worker, never from a storefront request. */
+	public function queued(array $event = array()) {
+		if ($this->registry->get('codecart_order_mail_render') !== true) { return false; }
+		$route = 'mail/order';
+		$args = array((int)$event['order_id']);
+		$this->load->model('checkout/order');
+		if (!empty($event['customer'])) { $this->index($route, $args); }
+		if (!empty($event['alert'])) { $this->alert($route, $args); }
+		return true;
+	}
+
 	private function resolveCommittedTransition(array $args, $output) {
 		$context = $this->registry->get('codecart_order_transition');
+		if (is_array($context) && (!empty($context['mail_queued']) || !empty($context['skip_mail']))) { return false; }
 
 		if (is_array($context) && isset($context['order_id'], $context['old_order_status_id'], $context['new_order_status_id']) && (!isset($args[0]) || (int)$context['order_id'] === (int)$args[0])) {
 			return array(

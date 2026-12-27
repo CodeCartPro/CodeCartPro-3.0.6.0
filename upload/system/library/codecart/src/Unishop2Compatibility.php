@@ -10,7 +10,6 @@ namespace CodeCart\Core;
  * longer exist in CodeCart.
  */
 final class Unishop2Compatibility implements CompatibilityAdapterInterface {
-    private $registry;
     private $config;
 
 
@@ -56,6 +55,9 @@ final class Unishop2Compatibility implements CompatibilityAdapterInterface {
                 }
                 return $payload;
 
+            case 'catalog.layout.modules':
+                return $this->adaptLayoutModules($payload);
+
             case 'catalog.banner.item':
                 if (isset($payload['item']) && is_array($payload['item'])) {
                     $payload['item'] = $this->adaptBannerItem($payload['item'], (int)($payload['width'] ?? 1), (int)($payload['height'] ?? 1));
@@ -67,8 +69,55 @@ final class Unishop2Compatibility implements CompatibilityAdapterInterface {
     }
 
     public function __construct($registry) {
-        $this->registry = $registry;
         $this->config = $registry->get('config');
+    }
+
+    /**
+     * Run after the legacy startup action. The vendor OCMOD normally calls
+     * this model itself; a missing or stale generated tree must not prevent
+     * the active theme from receiving its settings.
+     */
+    public static function initializeSettings($registry): void {
+        $config = $registry->get('config');
+        if ((string)$config->get('config_theme') !== 'unishop2'
+            || ($config->has('theme_unishop2_status') && !(bool)$config->get('theme_unishop2_status'))) {
+            return;
+        }
+
+        $settings = $config->get('config_unishop2');
+        if (is_array($settings) && $settings !== array()) {
+            return;
+        }
+
+        // Catalog bootstrap is shared with cron; no storefront initialization
+        // or vendor cache maintenance on background cron requests.
+        $request = $registry->get('request');
+        $route = (string)($request->get['route'] ?? '');
+        if ((defined('CODECART_CLI') && CODECART_CLI) || strpos($route, 'cron/') === 0) {
+            return;
+        }
+
+        if ($registry->has('codecart_unishop_settings_attempted')) {
+            return;
+        }
+        $registry->set('codecart_unishop_settings_attempted', true);
+
+        try {
+            if (!is_file(DIR_APPLICATION . 'model/setting/uni_settings.php')) {
+                throw new \RuntimeException('UniShop2 settings model is missing.');
+            }
+            $registry->get('load')->model('setting/uni_settings');
+            $registry->get('model_setting_uni_settings')->getSetting();
+            if (!is_array($config->get('config_unishop2')) || !$config->get('config_unishop2')) {
+                throw new \RuntimeException('UniShop2 settings model did not populate config_unishop2.');
+            }
+        } catch (\Throwable $e) {
+            // Do not fabricate settings or hide a genuine installation error.
+            $log = $registry->get('log');
+            if ($log) {
+                $log->write('[CodeCart Compatibility] UniShop2 settings initialization: ' . $e->getMessage());
+            }
+        }
     }
 
     public function active(): bool {
@@ -93,6 +142,53 @@ final class Unishop2Compatibility implements CompatibilityAdapterInterface {
     public function settings(): array {
         $settings = $this->config->get('config_unishop2');
         return is_array($settings) ? $settings : array();
+    }
+
+    /**
+     * UniShop2 uses configured relative paths for custom header/footer links.
+     * Browsers respect the base tag, but some crawlers resolve them against
+     * the current category URL instead. Keep the same configured store base
+     * (including a subdirectory), without changing database settings.
+     */
+    public function normalizeNavigationLinks(string $route, array $data, string $base): array {
+        if (!$this->active() || !in_array($route, array('common/header', 'common/footer'), true)) {
+            return $data;
+        }
+        $parts = parse_url($base);
+        if (!is_array($parts) || empty($parts['host']) || !in_array(strtolower((string)($parts['scheme'] ?? '')), array('http','https'), true)
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+            return $data;
+        }
+        $base = rtrim($base, '/') . '/';
+        $absolute = static function ($value) use ($base) {
+            if (!is_string($value) || $value === '' || $value !== trim($value)
+                || preg_match('~^(?:[a-z][a-z0-9+.-]*:|[/#?.])~i', $value)
+                || preg_match('~[\x00-\x20\\\\]~', $value)) {
+                return $value;
+            }
+            return $base . $value;
+        };
+        if ($route === 'common/header' && isset($data['toplinks']) && is_array($data['toplinks'])) {
+            foreach ($data['toplinks'] as &$link) {
+                if (is_array($link) && array_key_exists('link', $link)) {
+                    $link['link'] = $absolute($link['link']);
+                }
+            }
+            unset($link);
+        }
+        if ($route === 'common/footer' && isset($data['footer_columns']) && is_array($data['footer_columns'])) {
+            foreach ($data['footer_columns'] as &$column) {
+                if (!is_array($column) || !isset($column['links']) || !is_array($column['links'])) { continue; }
+                foreach ($column['links'] as &$link) {
+                    if (is_array($link) && array_key_exists('href', $link)) {
+                        $link['href'] = $absolute($link['href']);
+                    }
+                }
+                unset($link);
+            }
+            unset($column);
+        }
+        return $data;
     }
 
     public function adaptMenu(array $data): array {
@@ -228,11 +324,16 @@ final class Unishop2Compatibility implements CompatibilityAdapterInterface {
     }
 
     public function satisfiesOcmod(string $code, string $file, string $search): bool {
+        $file = str_replace('\\', '/', $file);
+        $search = trim($search);
+        if (trim($code) === 'UniShop2 fix') {
+            // CodeCart's Twig wrapper already chains the array loader with the active theme directory.
+            return $file === 'system/library/template/twig.php'
+                && $search === '$loader = new \\Twig\\Loader\\ArrayLoader(array($filename . \'.twig\' => $code));';
+        }
         if (trim($code) !== 'UniShop2 template') {
             return false;
         }
-        $file = str_replace('\\', '/', $file);
-        $search = trim($search);
         $contracts = array(
             'catalog/controller/common/menu.php' => array(
                 '$children_data = array();',
@@ -256,9 +357,112 @@ final class Unishop2Compatibility implements CompatibilityAdapterInterface {
             ),
             'catalog/controller/extension/module/banner.php' => array(
                 '\'image\' => $this->model_tool_image->resize($result[\'image\'], $setting[\'width\'], $setting[\'height\'])'
+            ),
+            'catalog/model/design/layout.php' => array(
+                'return $query->rows;'
             )
         );
         return isset($contracts[$file]) && in_array($search, $contracts[$file], true);
+    }
+
+    /** Normalize only the known UniShop2 stock-sort injection before OCMOD applies it. */
+    public static function normalizeOcmodAdd(string $code, string $version, string $file, string $search, string $add): string {
+        // A stock-sort OCMOD may match ORDER BY in helpers other than getProducts().
+        // Those helpers never initialize $sort_qty. Guard this exact SQL injection
+        // regardless of the vendor's XML code/version (which can vary by package).
+        if (str_replace('\\\\', '/', $file) === 'catalog/model/catalog/product.php'
+            && trim($search) === '$sql .= " ORDER BY'
+            && preg_match('~^\\s*\\$sql\\s*\\.\\s*=\\s*" ORDER BY "\\s*\\.\\s*\\$sort_qty\\s*\\.\\s*"\\s*$~D', $add)) {
+            return str_replace('$sort_qty', "(\$sort_qty ?? '')", $add);
+        }
+        if ($code !== 'UniShop2 template' || !preg_match('/^3\\.(?:6\\.[6-9]|7\\.0)\\.0$/D', $version)
+            || str_replace('\\', '/', $file) !== 'catalog/model/catalog/product.php') {
+            return $add;
+        }
+
+        if (trim($search) === '$sql .= " ORDER BY'
+            && preg_match('~^\s*\$sql\s*\.\s*=\s*" ORDER BY "\s*\.\s*\$sort_qty\s*\.\s*"\s*$~D', $add)) {
+            // The vendor operation also matches helpers that do not initialize stock sorting.
+            return str_replace('$sort_qty', "(\$sort_qty ?? '')", $add);
+        }
+
+        $compact = static function (string $source): string {
+            $result = '';
+            foreach (token_get_all('<?php ' . $source) as $token) {
+                if (is_array($token)) {
+                    if (in_array($token[0], array(T_OPEN_TAG, T_WHITESPACE, T_COMMENT, T_DOC_COMMENT), true)) {
+                        continue;
+                    }
+                    $result .= $token[1];
+                } else {
+                    $result .= $token;
+                }
+            }
+            return $result;
+        };
+        if ($compact($search) !== "if(isset(\$data['sort'])&&in_array(\$data['sort'],\$sort_data)){") {
+            return $add;
+        }
+
+        $mode = '(?:\(int\))?' . preg_quote("\$uniset['sort_qty']", '~');
+        $stock = preg_quote("\$sort_qty='(p.quantity > 0) DESC,';", '~');
+        $expected = '~^' . preg_quote("\$uniset=\$this->config->get('config_unishop2');\$sort_qty='';", '~')
+            . 'if\(' . $mode . '==1\)\{'
+            . preg_quote("if(isset(\$data['sort'])&&\$data['sort']=='p.sort_order'){", '~') . $stock . '\}\}'
+            . 'elseif\(' . $mode . '==2\)\{' . $stock . '\}$~D';
+        if (!preg_match($expected, $compact($add))) {
+            return $add;
+        }
+
+        $condition = '~\b(if|elseif)\s*\(\s*(?:\(\s*int\s*\)\s*)?\$uniset\s*\[\s*\'sort_qty\'\s*\]\s*==\s*([12])\s*\)~';
+        $count = 0;
+        $normalized = preg_replace_callback($condition, static function (array $match): string {
+            return $match[1] . " ((int)(\$uniset['sort_qty'] ?? 0) === " . $match[2] . ')';
+        }, $add, -1, $count);
+        return $count === 2 && is_string($normalized) ? $normalized : $add;
+    }
+
+    /**
+     * UniShop2 appends its "home banners" module to a layout position through an OCMOD
+     * anchor in the stock layout model. CodeCart batches layout modules, so the same
+     * entry is added here on the already loaded rows instead.
+     */
+    public function adaptLayoutModules(array $payload): array {
+        if (!$this->active() || !isset($payload['modules']) || !is_array($payload['modules'])) {
+            return $payload;
+        }
+
+        $settings = $this->settings();
+        $position = (string)($payload['position'] ?? '');
+        if (!isset($settings['home_banners_position']) || (string)$settings['home_banners_position'] !== $position) {
+            return $payload;
+        }
+
+        $layoutId = (int)($payload['layout_id'] ?? 0);
+        $layouts = isset($settings['home_banners_layout'])
+            ? array_map('intval', explode(',', (string)$settings['home_banners_layout']))
+            : array(1);
+        if (!in_array($layoutId, $layouts, true)) {
+            return $payload;
+        }
+
+        foreach ($payload['modules'] as $row) {
+            if (isset($row['code']) && $row['code'] === 'uni_home_banner') {
+                return $payload;
+            }
+        }
+
+        $payload['modules'][] = array(
+            'layout_module_id' => 99999999,
+            'layout_id'        => $layoutId,
+            'code'             => 'uni_home_banner',
+            'position'         => $position,
+            'sort_order'       => (int)($settings['home_banners_position_n'] ?? 0)
+        );
+        $this->config->set('module_uni_home_banner_status', 1);
+        $this->sortByOrder($payload['modules']);
+
+        return $payload;
     }
 
     private function sortByOrder(array &$items): void {

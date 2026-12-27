@@ -63,7 +63,7 @@
                 <span class="label label-info">{{ text_recurring_item }}</span> <small>{{ product.recurring }}</small> {% endif %}</td>
               <td class="text-left ccp-cart-product-model">{{ product.model }}</td>
               <td class="text-left ccp-cart-product-quantity"><div class="input-group btn-block">
-                  <input type="text" name="quantity[{{ product.cart_id }}]" value="{{ product.quantity|e('html_attr') }}" size="1" class="form-control ccp-cart-qty" data-cart-id="{{ product.cart_id|e('html_attr') }}" inputmode="numeric" min="0" />
+                  <input type="text" name="quantity[{{ product.cart_id }}]" value="{{ product.quantity|e('html_attr') }}" size="1" class="form-control ccp-cart-qty" aria-label="{{ column_quantity|e('html_attr') }}" data-cart-id="{{ product.cart_id|e('html_attr') }}" inputmode="numeric" min="0" />
                   <span class="input-group-btn">
                   <button type="button" data-cart-id="{{ product.cart_id|e('html_attr') }}" data-toggle="tooltip" title="{{ button_update|e('html_attr') }}" class="btn btn-primary ccp-cart-qty-update" aria-label="{{ button_update|e('html_attr') }}"><i class="fa fa-refresh"></i></button>
                   <button type="button" data-toggle="tooltip" title="{{ button_remove|e('html_attr') }}" class="btn btn-danger" onclick="cart.remove('{{ product.cart_id }}');" aria-label="{{ button_remove|e('html_attr') }}"><i class="fa fa-times-circle"></i></button>
@@ -94,6 +94,7 @@
       </div>
       <aside class="ccp-cart-side">
         <div class="ccp-cart-summary-card">
+          {% if free_shipping %}<div class="ccp-free-ship{% if free_shipping.reached %} is-reached{% endif %}"><p class="ccp-free-ship-text">{{ free_shipping.message }}</p><div class="ccp-free-ship-bar" role="progressbar" aria-label="{{ free_shipping.message|e('html_attr') }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ free_shipping.percent }}"><span style="width:{{ free_shipping.percent }}%"></span></div></div>{% endif %}
           <div class="ccp-cart-totals">
             {% for total in totals %}<div class="ccp-cart-total-row"><span>{{ total.title }}</span><strong>{{ total.text }}</strong></div>{% endfor %}
           </div>
@@ -138,13 +139,13 @@
                 <span class="label label-info">{{ text_recurring_item }}</span> <small>{{ product.recurring }}</small> {% endif %}</td>
               <td class="text-left">{{ product.model }}</td>
               <td class="text-left"><div class="input-group btn-block" style="max-width: 200px;">
-                  <input type="text" name="quantity[{{ product.cart_id }}]" value="{{ product.quantity|e('html_attr') }}" size="1" class="form-control ccp-cart-qty" data-cart-id="{{ product.cart_id|e('html_attr') }}" inputmode="numeric" min="0" />
+                  <input type="text" name="quantity[{{ product.cart_id }}]" value="{{ product.quantity|e('html_attr') }}" size="1" class="form-control ccp-cart-qty" aria-label="{{ column_quantity|e('html_attr') }}" data-cart-id="{{ product.cart_id|e('html_attr') }}" inputmode="numeric" min="0" />
                   <span class="input-group-btn">
                   <button type="button" data-cart-id="{{ product.cart_id|e('html_attr') }}" data-toggle="tooltip" title="{{ button_update|e('html_attr') }}" class="btn btn-primary ccp-cart-qty-update" aria-label="{{ button_update|e('html_attr') }}"><i class="fa fa-refresh"></i></button>
                   <button type="button" data-toggle="tooltip" title="{{ button_remove|e('html_attr') }}" class="btn btn-danger" onclick="cart.remove('{{ product.cart_id }}');" aria-label="{{ button_remove|e('html_attr') }}"><i class="fa fa-times-circle"></i></button>
                   </span></div></td>
-              <td class="text-right">{{ product.price }}</td>
-              <td class="text-right">{{ product.total }}</td>
+              <td class="text-right"><span class="ccp-cart-mobile-price-label">{{ text_unit_price }}</span>{{ product.price }}</td>
+              <td class="text-right"><span class="ccp-cart-mobile-price-label">{{ column_total }}</span>{{ product.total }}</td>
             </tr>
             {% endfor %}
             {% for voucher in vouchers %}
@@ -157,8 +158,8 @@
                   <span class="input-group-btn">
                   <button type="button" data-toggle="tooltip" title="{{ button_remove|e('html_attr') }}" class="btn btn-danger" onclick="voucher.remove('{{ voucher.key }}');" aria-label="{{ button_remove|e('html_attr') }}"><i class="fa fa-times-circle"></i></button>
                   </span></div></td>
-              <td class="text-right">{{ voucher.amount }}</td>
-              <td class="text-right">{{ voucher.amount }}</td>
+              <td class="text-right ccp-cart-voucher-price">{{ voucher.amount }}</td>
+              <td class="text-right"><span class="ccp-cart-mobile-price-label">{{ column_total }}</span>{{ voucher.amount }}</td>
             </tr>
             {% endfor %}
               </tbody>
@@ -175,6 +176,7 @@
       {% endif %} <br/>
       <div class="row">
         <div class="col-sm-4 col-sm-offset-8">
+          {% if free_shipping %}<div class="ccp-free-ship{% if free_shipping.reached %} is-reached{% endif %}"><p class="ccp-free-ship-text">{{ free_shipping.message }}</p><div class="ccp-free-ship-bar" role="progressbar" aria-label="{{ free_shipping.message|e('html_attr') }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ free_shipping.percent }}"><span style="width:{{ free_shipping.percent }}%"></span></div></div>{% endif %}
           <table class="table table-bordered">
             {% for total in totals %}
             <tr>

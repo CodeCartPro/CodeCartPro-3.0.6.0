@@ -32,7 +32,7 @@ $_['column_name']           = 'Назва додаткового поля';
 $_['column_location']       = 'Розташування';
 $_['column_type']           = 'Тип';
 $_['column_sort_order']     = 'Порядок сортування';
-$_['column_action']         = 'Дія';
+$_['column_action']         = 'Дії';
 
 // Entry
 $_['entry_name']            = 'Назва додаткового поля';
@@ -57,3 +57,8 @@ $_['error_custom_value']    = 'Значення має містити від 3 �
 
 // CodeCart PRO: completed Ukrainian language keys.
 $_['entry_validation'] = 'Перевірка';
+
+$_['help_localized_default_value'] = 'Окреме значення українською, російською та англійською. Порожній переклад використовує попереднє спільне значення, якщо воно було збережене. Текст покупця автоматично не перекладається.';
+
+$_['entry_localized_value'] = 'Значення для кожної мови';
+$_['text_legacy_value_fallback'] = 'Резервне значення зі старої версії';

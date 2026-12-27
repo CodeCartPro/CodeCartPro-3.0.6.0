@@ -26,11 +26,12 @@ final class Loader {
 	 * 
 	 *
 	 * @param	string	$route
-	 * @param	array	$data
+	 * @param	mixed	$data The argument passed to the controller and its events.
+	 * @param	bool	$throw_on_failure Preserve handler errors for background callers.
 	 *
 	 * @return	mixed
  	*/	
-	public function controller($route, $data = array()) {
+	public function controller($route, $data = array(), $throw_on_failure = false) {
 		// Sanitize the call
 		$route = preg_replace('/[^a-zA-Z0-9_\/]/', '', (string)$route);
 		
@@ -53,6 +54,10 @@ final class Loader {
 		
 		if ($result && !$result instanceof Exception) {
 			$output = $result;
+		}
+
+		if ($throw_on_failure && $output instanceof Exception) {
+			throw $output;
 		}
 
 		if (!$output instanceof Exception) {
@@ -97,7 +102,7 @@ final class Loader {
 	 * @param	string	$route
 	 * @param	array	$data
 	 *
-	 * @return	string
+	 * @return	mixed Rendered HTML or a result supplied by a view event.
  	*/
 	public function view($route, $data = array()) {
 		// Sanitize the call
@@ -122,7 +127,8 @@ final class Loader {
 				$template->set($key, $value);
 			}
 
-			$output = $template->render($this->registry->get('config')->get('template_directory') . $route, $code);
+			$ccProfile = class_exists('CodeCart\\Core\\RequestProfiler', false) ? \CodeCart\Core\RequestProfiler::enter('twig', $route) : 0;
+            try { $output = $template->render($this->registry->get('config')->get('template_directory') . $route, $code); } finally { if ($ccProfile) { \CodeCart\Core\RequestProfiler::leave($ccProfile); } }
 		}
 		
 		// Trigger the post events
@@ -249,7 +255,8 @@ final class Loader {
 				$callable = array($model[$key], $method);
 	
 				if (is_callable($callable)) {
-					$output = call_user_func_array($callable, $args);
+					$ccProfile = class_exists('CodeCart\\Core\\RequestProfiler', false) ? \CodeCart\Core\RequestProfiler::enter('model', $route) : 0;
+            try { $output = call_user_func_array($callable, $args); } finally { if ($ccProfile) { \CodeCart\Core\RequestProfiler::leave($ccProfile); } }
 				} else {
 					throw new \Exception('Error: Could not call model/' . $route . '!');
 				}					

@@ -4,8 +4,6 @@
 
 class ControllerBlogCategory extends Controller {
 	private $error = array();
-	private $blog_category_id = 0;
-	private $path = array();
 	private $adminCategoryTree = null;
 
 	public function index() {
@@ -161,18 +159,28 @@ class ControllerBlogCategory extends Controller {
 
 		if (isset($this->request->get['path'])) {
 			if ($this->request->get['path'] != '') {
-					$this->path = explode('_', $this->request->get['path']);
-					$this->blog_category_id = end($this->path);
 					$this->session->data['path'] = $this->request->get['path'];
 			} else {
 				unset($this->session->data['path']);
 			}
-		} elseif (isset($this->session->data['path'])) {
-				$this->path = explode('_', $this->session->data['path']);
-				$this->blog_category_id = end($this->path);
- 		}
+		}
 		
 		$data['categories'] = $this->getCategories(0);
+		$data['category_tree_edit_url'] = str_replace('&amp;', '&', $this->url->link('blog/category/treeEdit', 'user_token=' . $this->session->data['user_token'], true));
+		$data['category_tree_autocomplete'] = str_replace('&amp;', '&', $this->url->link('blog/category/autocomplete', 'user_token=' . $this->session->data['user_token'], true));
+		$data['category_tree_kind'] = 'blog';
+
+        foreach ($data['categories'] as &$blogCategory) {
+            $blogCategory['articles_href'] = $this->url->link('blog/article', 'user_token=' . $this->session->data['user_token'] . '&filter_category_id=' . (int)$blogCategory['blog_category_id'], true);
+        }
+        unset($blogCategory);
+		// The standard category table now renders the entire bounded hierarchy.
+		// There is no separate tree mode: drag targets remain available at every depth.
+		$this->load->language('catalog/category_tree');
+		foreach (array('tree_toggle','tree_list','tree_tree','tree_root','tree_move','tree_move_help','tree_search','tree_sort','tree_save','tree_cancel','tree_drag_help','tree_error','tree_stale_template','tree_loading','tree_limited','tree_root_option','tree_choose','tree_done','tree_expand','tree_expand_all','tree_collapse_all') as $key) {
+			$data[$key] = $this->language->get($key);
+		}
+
 
 		if (isset($this->error['warning'])) {
 			$data['error_warning'] = $this->error['warning'];
@@ -194,7 +202,6 @@ class ControllerBlogCategory extends Controller {
 			$data['selected'] = array();
 		}
 
-		$url = '';
 		$category_total = $this->model_blog_category->getTotalCategories();
 
 		$data['results'] = $this->language->get('text_category_total') . ($category_total);
@@ -202,6 +209,11 @@ class ControllerBlogCategory extends Controller {
 		$data['header'] = $this->load->controller('common/header');
 		$data['column_left'] = $this->load->controller('common/column_left');
 		$data['footer'] = $this->load->controller('common/footer');
+
+		$this->load->language('catalog/quality');
+		$data['quality_endpoint'] = str_replace('&amp;', '&', $this->url->link('blog/category/quality', 'user_token=' . $this->session->data['user_token'], true));
+		$data['quality_toggle'] = $this->language->get('quality_toggle');
+		$data['quality_count_label'] = $this->language->get('quality_article_count');
 
 		$this->response->setOutput($this->load->view('blog/category_list', $data));
 	}
@@ -603,8 +615,8 @@ class ControllerBlogCategory extends Controller {
 		$this->response->setOutput(json_encode($json));
 	}
 	
-	private function getCategories($parent_id, $parent_path = '', $indent = '') {
-		$blog_category_id = array_shift($this->path);
+	private function getCategories($parent_id, $parent_path = '', $indent = '', $depth = 0, $ancestorPath = '') {
+		// Flatten the complete hierarchy for one table: every descendant remains draggable.
 		$output = array();
 		static $href_category = null;
 		static $href_action = null;
@@ -619,16 +631,7 @@ class ControllerBlogCategory extends Controller {
 			$has_children = !empty($this->adminCategoryTree[(int)$result['blog_category_id']]);
 			$href = $has_children ? $href_category . $path : '';
 			$name = $result['name'];
-			if ($blog_category_id == $result['blog_category_id']) {
-				$name = '<b>' . $name . '</b>';
-				$data['breadcrumbs'][] = array(
-					'text'      => $result['name'],
-					'href'      => $href,
-					'separator' => ' :: '
-			);
-				$href = '';
-			}
-			$selected = isset($this->request->post['selected']) && in_array($result['blog_category_id'], $this->request->post['selected']);
+						$selected = isset($this->request->post['selected']) && in_array($result['blog_category_id'], $this->request->post['selected']);
 			$action = array();
 			$action[] = array(
 				'text' => $this->language->get('text_edit'),
@@ -644,28 +647,86 @@ class ControllerBlogCategory extends Controller {
 				'action'      => $action,
 				'href'        => $href,
 				'href_shop'   => HTTP_CATALOG . 'index.php?route=blog/category&blog_category_id=' . ($result['blog_category_id']),
+				'has_children' => $has_children,
+				'depth'       => $depth,
+				'ancestor_path' => $ancestorPath,
+				'parent_id'   => (int)$parent_id,
 				'indent'      => $indent
 			);
-			if ($blog_category_id == $result['blog_category_id']) {
-				$output += $this->getCategories($result['blog_category_id'], $path . '_', $indent . str_repeat('&nbsp;', 8));
+			if ($has_children && $depth < 20 && count($output) < 10000) {
+				$output += $this->getCategories($result['blog_category_id'], $path . '_', $indent . str_repeat('&nbsp;', 4), $depth + 1, $ancestorPath . '/' . $result['blog_category_id']);
 			}
 		}
 		return $output;
 	}
-	private function getAllCategories($categories, $parent_id = 0, $parent_name = '') {
-		$output = array();
-		if (array_key_exists($parent_id, $categories)) {
-			if ($parent_name != '') {
-				$parent_name .= $this->language->get('text_separator');
-			}
-			foreach ($categories[$parent_id] as $category) {
-				$output[$category['blog_category_id']] = array(
-					'blog_category_id' => $category['blog_category_id'],
-					'name'        => $parent_name . $category['name']
-				);
-				$output += $this->getAllCategories($categories, $category['blog_category_id'], $parent_name . $category['name']);
+	/** Read-only, bounded completeness details for currently visible catalog rows. */
+	public function quality() {
+		require_once(DIR_SYSTEM . 'library/codecart/src/CatalogQuality.php');
+		\CodeCart\Core\CatalogQuality::respond($this->registry, 'blog_category');
+	}
+
+
+	/**
+	 * Guarded JSON mutation: only hierarchy and sort_order may change.
+	 * Never invokes the destructive full category form update.
+	 */
+	public function treeEdit() {
+		$this->load->language('catalog/category_tree');
+		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
+		$this->response->addHeader('Cache-Control: no-store');
+		$this->response->addHeader('X-Content-Type-Options: nosniff');
+		$out = array('success' => false);
+		$token = isset($this->request->get['user_token']) && is_string($this->request->get['user_token']) ? $this->request->get['user_token'] : '';
+		$expected = isset($this->session->data['user_token']) ? (string)$this->session->data['user_token'] : '';
+		$raw = $this->request->post;
+		$action = isset($raw['action']) && is_string($raw['action']) ? $raw['action'] : '';
+		$idRaw = isset($raw['id']) && is_string($raw['id']) ? $raw['id'] : '';
+		if (($this->request->server['REQUEST_METHOD'] ?? '') !== 'POST' || !in_array($action, array('sort','move','reorder','index'), true) || !preg_match('/^[1-9][0-9]{0,9}$/D', $idRaw)) {
+			$this->response->setStatusCode(400);
+			$out['error'] = $this->language->get('tree_error');
+		} elseif ($token === '' || $expected === '' || !hash_equals($expected, $token) || !$this->user->hasPermission('access', 'blog/category') || !$this->user->hasPermission('modify', 'blog/category')) {
+			$this->response->setStatusCode(403);
+			$out['error'] = $this->language->get('tree_error');
+		} else {
+			$number = function ($value) {
+				return is_string($value) && preg_match('/^-?[0-9]{1,7}$/D', $value) && (int)$value >= -999999 && (int)$value <= 999999 ? (int)$value : null;
+			};
+			try {
+				require_once(DIR_SYSTEM . 'library/codecart/src/AdminCategoryTreeEditor.php');
+				$id = (int)$idRaw;
+				if ($action === 'index') {
+                    $valueRaw = $raw['value'] ?? null;
+                    $expectedRaw = $raw['expected'] ?? null;
+                    if (!is_string($valueRaw) || !in_array($valueRaw, array('0', '1'), true) ||
+                        !is_string($expectedRaw) || !in_array($expectedRaw, array('0', '1'), true)) {
+                        throw new \InvalidArgumentException('Invalid indexing value.');
+                    }
+                    $out['value'] = \CodeCart\Core\AdminCategoryTreeEditor::quickIndex($this->registry, 'blog', $id, (int)$valueRaw, (int)$expectedRaw);
+                } elseif ($action === 'sort') {
+					$sort = $number($raw['value'] ?? null);
+					$old = $number($raw['expected'] ?? null);
+					if ($sort === null || $old === null) { throw new \InvalidArgumentException('Invalid sort value.'); }
+					$out['value'] = \CodeCart\Core\AdminCategoryTreeEditor::quickSort($this->registry, 'blog', $id, $sort, $old);
+				} elseif ($action === 'reorder') {
+                    $beforeRaw = isset($raw['before_id']) && is_string($raw['before_id']) ? $raw['before_id'] : '';
+                    if (!preg_match('/^[1-9][0-9]{0,9}$/D', $beforeRaw)) { throw new \InvalidArgumentException('Invalid sibling.'); }
+                    $out['moved'] = \CodeCart\Core\AdminCategoryTreeEditor::reorder($this->registry, 'blog', $id, (int)$beforeRaw);
+                } else {
+					$parentRaw = isset($raw['parent_id']) && is_string($raw['parent_id']) ? $raw['parent_id'] : '';
+					if (!preg_match('/^(0|[1-9][0-9]{0,9})$/D', $parentRaw)) { throw new \InvalidArgumentException('Invalid destination.'); }
+					$out['moved'] = \CodeCart\Core\AdminCategoryTreeEditor::move($this->registry, 'blog', $id, (int)$parentRaw);
+				}
+				$out['success'] = true;
+			} catch (\InvalidArgumentException $e) {
+				$this->response->setStatusCode(422);
+				$out['error'] = $e->getMessage();
+			} catch (\Throwable $e) {
+				$this->log->write('Category tree blog update: ' . $e->getMessage());
+				$this->response->setStatusCode(409);
+				$out['error'] = $this->language->get('tree_error');
 			}
 		}
-		return $output;
-		}
+		$this->response->setOutput(json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+	}
+
 }

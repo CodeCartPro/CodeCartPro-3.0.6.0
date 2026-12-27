@@ -13,6 +13,7 @@
             <td class="text-right" style="width: 1px;">{{ column_action }}</td>
           </tr>
         </thead>
+        <tbody>
         <tr>
           <td>{{ entry_theme }}</td>
           <td ><div class="btn-group" data-toggle="buttons">{% if developer_theme %}
@@ -49,13 +50,14 @@
           <td class="text-right"><button type="button" value="systemcache" data-toggle="tooltip" title="{{ button_refresh }}" class="btn btn-warning"><i class="fa fa-refresh"></i></button></td>
         </tr>
 		<tr>
-          <td colspan="2">{{ entry_imgcache }}</td>
+          <td colspan="2">{{ entry_imgcache }}<br><span class="text-muted">{{ help_imgcache }}</span></td>
           <td class="text-right"><button type="button" value="imgcache" data-toggle="tooltip" title="{{ button_refresh }}" class="btn btn-warning"><i class="fa fa-refresh"></i></button></td>
         </tr>
 		<tr>
           <td colspan="2">{{ entry_allcache }}</td>
           <td class="text-right"><button type="button" value="allcache" data-toggle="tooltip" title="{{ button_refresh }}" class="btn btn-warning"><i class="fa fa-refresh"></i></button></td>
         </tr>
+        </tbody>
       </table>
     </div>
   </div>
@@ -85,13 +87,14 @@ $('input[name=\'developer_theme\']').on('change', function() {
 			}			
 		},
 		error: function(xhr, ajaxOptions, thrownError) {
-			alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+			CodeCartAdmin.ajaxError(xhr, thrownError);
 		}
 	});	
 });	
 
 $('#modal-developer table button').on('click', function() {
 	var element = this;
+	if (element.value === 'imgcache' && !window.confirm('{{ help_imgcache|e('js') }}')) return;
 	
 	$.ajax({
 		url: 'index.php?route=common/developer/' + $(element).attr('value') + '&user_token={{ user_token }}',		
@@ -114,7 +117,7 @@ $('#modal-developer table button').on('click', function() {
 			}			
 		},
 		error: function(xhr, ajaxOptions, thrownError) {
-			alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+			CodeCartAdmin.ajaxError(xhr, thrownError);
 		}
 	});
 });

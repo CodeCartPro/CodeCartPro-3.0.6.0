@@ -78,7 +78,7 @@ class ControllerExtensionDashboardDomovyk extends Controller {
         try {
             $q = $this->db->query('SELECT VERSION() AS version');
             $data['database_version'] = isset($q->row['version']) ? (string)$q->row['version'] : '';
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) { $this->log->write('Dashboard database version: ' . $e->getMessage()); }
         $data['cache_engine'] = strtoupper((string)$this->config->get('cache_engine'));
         if ($data['cache_engine'] === '') { $data['cache_engine'] = 'FILE'; }
         $data['cache_requested'] = $data['cache_engine'];
@@ -100,20 +100,37 @@ class ControllerExtensionDashboardDomovyk extends Controller {
         $data['http_compression'] = '';
         $data['http_compression_server'] = '';
         $data['http_compression_checked'] = '';
+        $cardLinks = array(
+            'core'=>array('tool/codecart_core','&tab=about',''),
+            'runtime'=>array('tool/codecart_core','&tab=runtime',''),
+            'database'=>array('tool/codecart_core','&tab=schema&schema=1',''),
+            'cache'=>array('setting/setting','&tab=server','#input-cache-engine'),
+            'gzip'=>array('setting/setting','&tab=server','#input-compression')
+        );
+        $data['card_links'] = array();
+        foreach ($cardLinks as $key => $target) {
+            $data['card_links'][$key] = $this->user->hasPermission('access', $target[0])
+                ? html_entity_decode($this->url->link($target[0], 'user_token=' . $data['user_token'] . $target[1], true), ENT_QUOTES, 'UTF-8') . $target[2] : '';
+        }
+        $performanceSection = $this->config->get('dashboard_codecart_health_performance_status');
+        $data['card_links']['http'] = $this->user->hasPermission('access', 'extension/dashboard/codecart_health')
+            && $this->config->get('dashboard_codecart_health_status')
+            && ($performanceSection === null || $performanceSection === '' || $performanceSection)
+            ? html_entity_decode($this->url->link('common/dashboard', array('user_token' => $data['user_token']), true), ENT_QUOTES, 'UTF-8') . '#ccp-dashboard-performance' : '';
         try {
             if (class_exists('CodeCart\Core\DashboardHealth')) {
                 $performance = (new \CodeCart\Core\DashboardHealth($this->registry))->lastPerformance();
-                if (is_array($performance) && $performance) {
-                    $data['http_compression'] = isset($performance['content_encoding']) ? strtolower((string)$performance['content_encoding']) : '';
+                if ($performance) {
+                    $data['http_compression'] = isset($performance['content_encoding']) ? strtolower(trim((string)$performance['content_encoding'])) : '';
                     $data['http_compression_server'] = isset($performance['server']) ? (string)$performance['server'] : '';
                     if (!empty($performance['cf_ray'])) { $data['http_compression_server'] = trim($data['http_compression_server'] . ' / Cloudflare'); }
                     $data['http_compression_checked'] = isset($performance['checked_at']) ? (string)$performance['checked_at'] : '';
                 }
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) { $this->log->write('Dashboard performance snapshot: ' . $e->getMessage()); }
         $data['notification_count'] = 0;
         if (class_exists('CodeCart\\Core\\SystemNotification')) {
-            try { $data['notification_count'] = (new \CodeCart\Core\SystemNotification($this->registry))->unreadCount(); } catch (\Throwable $e) {}
+            try { $data['notification_count'] = (new \CodeCart\Core\SystemNotification($this->registry))->unreadCount(); } catch (\Throwable $e) { $this->log->write('Dashboard notification count: ' . $e->getMessage()); }
         }
 
         if (function_exists('disk_free_space') && $this->config->get('dashboard_domovyk_free_space_status')) {

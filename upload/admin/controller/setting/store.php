@@ -21,11 +21,28 @@ class ControllerSettingStore extends Controller {
 
 		$this->load->model('setting/store');
 
+        if ($this->request->server['REQUEST_METHOD'] == 'POST') {
+            $this->load->model('localisation/language');
+            $languages = $this->model_localisation_language->getLanguages();
+            $this->request->post = \CodeCart\Core\HomeSeo::prepareTabPost($this->request->post, $languages, (string)$this->config->get('config_language'), array());
+            $this->request->post = \CodeCart\Core\StoreLocale::preparePost($this->request->post, $languages, (string)$this->config->get('config_language'), array(), array(), DIR_IMAGE);
+        }
+
 		if (($this->request->server['REQUEST_METHOD'] == 'POST') && $this->validateForm()) {
 			$store_id = $this->model_setting_store->addStore($this->request->post);
+			require_once(DIR_SYSTEM . 'library/codecart/merchant_schema.php');
+			$this->request->post = array_merge($this->request->post, CodeCartMerchantSchema::clean($this->request->post));
+			$this->request->post['config_codecart_schema_store_id'] = (int)$store_id;
+			$this->request->post['config_codecart_structured_data_status'] = !empty($this->request->post['config_codecart_structured_data_status']) ? 1 : 0;
+			$this->request->post['config_codecart_workbox_status'] = !empty($this->request->post['config_codecart_workbox_status']) ? 1 : 0;
+			$this->request->post['config_codecart_pwa_status'] = !empty($this->request->post['config_codecart_pwa_status']) ? 1 : 0;
+			$this->request->post['config_codecart_pwa_used'] = $this->request->post['config_codecart_pwa_status'];
+			$this->request->post['config_codecart_workbox_used'] = $this->request->post['config_codecart_workbox_status'];
 
 			$this->load->model('setting/setting');
 
+			$this->load->model('localisation/language');
+			$this->request->post['config_home_meta_localized'] = \CodeCart\Core\HomeSeo::sanitize($this->request->post['config_home_meta_localized'] ?? null, array(), array_column($this->model_localisation_language->getLanguages(), 'language_id'));
 			$this->model_setting_setting->editSetting('config', $this->request->post, $store_id);
 
 			$this->session->data['success'] = $this->language->get('text_success');
@@ -43,11 +60,30 @@ class ControllerSettingStore extends Controller {
 
 		$this->load->model('setting/store');
 
+        if ($this->request->server['REQUEST_METHOD'] == 'POST') {
+            $this->load->model('setting/setting');
+            $this->load->model('localisation/language');
+            $home_store = $this->model_setting_setting->getSetting('config', (int)$this->request->get['store_id']);
+            $languages = $this->model_localisation_language->getLanguages();
+            $previous_code = (string)($home_store['config_language'] ?? $this->config->get('config_language'));
+            $this->request->post = \CodeCart\Core\HomeSeo::prepareTabPost($this->request->post, $languages, $previous_code, $home_store['config_home_meta_localized'] ?? array());
+            $this->request->post = \CodeCart\Core\StoreLocale::preparePost($this->request->post, $languages, $previous_code, $home_store, $home_store['config_store_localized'] ?? array(), DIR_IMAGE);
+        }
+
 		if (($this->request->server['REQUEST_METHOD'] == 'POST') && $this->validateForm()) {
 			$this->model_setting_store->editStore($this->request->get['store_id'], $this->request->post);
-
+			require_once(DIR_SYSTEM . 'library/codecart/merchant_schema.php');
+			$this->request->post = array_merge($this->request->post, CodeCartMerchantSchema::clean($this->request->post));
+			$this->request->post['config_codecart_schema_store_id'] = (int)$this->request->get['store_id'];
+			$this->request->post['config_codecart_structured_data_status'] = !empty($this->request->post['config_codecart_structured_data_status']) ? 1 : 0;
+			$this->request->post['config_codecart_workbox_status'] = !empty($this->request->post['config_codecart_workbox_status']) ? 1 : 0;
 			$this->load->model('setting/setting');
+			$previous_workbox = $this->model_setting_setting->getSetting('config', (int)$this->request->get['store_id']);
+			$this->request->post['config_codecart_pwa_used'] = (!empty($previous_workbox['config_codecart_pwa_used']) || $this->request->post['config_codecart_pwa_status']) ? 1 : 0;
+			$this->request->post['config_codecart_workbox_used'] = (!empty($previous_workbox['config_codecart_workbox_used']) || $this->request->post['config_codecart_workbox_status']) ? 1 : 0;
 
+			$this->load->model('localisation/language');
+			$this->request->post['config_home_meta_localized'] = \CodeCart\Core\HomeSeo::sanitize($this->request->post['config_home_meta_localized'] ?? null, $previous_workbox['config_home_meta_localized'] ?? array(), array_column($this->model_localisation_language->getLanguages(), 'language_id'));
 			$this->model_setting_setting->editSetting('config', $this->request->post, $this->request->get['store_id']);
 
 			$this->session->data['success'] = $this->language->get('text_success');
@@ -83,12 +119,6 @@ class ControllerSettingStore extends Controller {
 	}
 
 	protected function getList() {
-		$url = '';
-
-		if (isset($this->request->get['page'])) {
-			$url .= '&page=' . $this->request->get['page'];
-		}
-
 		$data['breadcrumbs'] = array();
 
 		$data['breadcrumbs'][] = array(
@@ -108,12 +138,11 @@ class ControllerSettingStore extends Controller {
 
 		$data['stores'][] = array(
 			'store_id' => 0,
-			'name'     => $this->config->get('config_name') . $this->language->get('text_default'),
+			'name'     => $this->config->get('config_name'),
+			'default_label' => trim(strip_tags($this->language->get('text_default'))),
 			'url'      => $this->config->get('config_secure') ? HTTPS_CATALOG : HTTP_CATALOG,
 			'edit'     => $this->url->link('setting/setting', 'user_token=' . $this->session->data['user_token'], true)
 		);
-
-		$store_total = $this->model_setting_store->getTotalStores();
 
 		$results = $this->model_setting_store->getStores();
 
@@ -308,18 +337,17 @@ class ControllerSettingStore extends Controller {
 
 		$data['themes'] = array();
 
-		// Create a new language container so we don't pollute the current one
-		$language = new Language($this->config->get('config_language'));
-
 		$this->load->model('setting/extension');
 
 		$extensions = $this->model_setting_extension->getInstalled('theme');
 
 		foreach ($extensions as $code) {
-			$this->load->language('extension/theme/' . $code, 'extension');
+			// Resolve each theme's translation independently without polluting global language data.
+			$theme_language = new Language($this->config->get('config_language'));
+			$theme_language->load('extension/theme/' . $code);
 
 			$data['themes'][] = array(
-				'text'  => $this->language->get('extension')->get('heading_title'),
+				'text'  => $theme_language->get('heading_title'),
 				'value' => $code
 			);
 		}
@@ -410,8 +438,6 @@ class ControllerSettingStore extends Controller {
 			$data['thumb'] = $this->model_tool_image->resize('no_image.webp', 100, 100);
 		}
 
-		$data['placeholder'] = $this->model_tool_image->resize('codecart_add_image.webp', 100, 100);
-
 		if (isset($this->request->post['config_open'])) {
 			$data['config_open'] = $this->request->post['config_open'];
 		} elseif (isset($store_info['config_open'])) {
@@ -471,6 +497,15 @@ class ControllerSettingStore extends Controller {
 		$this->load->model('localisation/language');
 
 		$data['languages'] = $this->model_localisation_language->getLanguages();
+		$data['home_meta_default_id'] = \CodeCart\Core\HomeSeo::defaultLanguageId($data['languages'], (string)$data['config_language']);
+		$data['config_home_meta_localized'] = \CodeCart\Core\HomeSeo::formRows($this->request->post['config_home_meta_localized'] ?? null, $store_info['config_home_meta_localized'] ?? array(), $data['languages'], (string)$data['config_language'], $data);
+		foreach ($data['config_home_meta_localized'] as &$row) {
+			foreach ($row as &$value) { $value = html_entity_decode($value, ENT_QUOTES, 'UTF-8'); }
+			unset($value);
+		}
+		unset($row);
+		$data['text_home_meta_localized'] = $this->language->get('text_home_meta_localized');
+		$data['help_home_meta_localized'] = $this->language->get('help_home_meta_localized');
 
 		if (isset($this->request->post['config_currency'])) {
 			$data['config_currency'] = $this->request->post['config_currency'];
@@ -634,6 +669,19 @@ class ControllerSettingStore extends Controller {
 
 		$data['placeholder'] = $this->model_tool_image->resize('codecart_add_image.webp', 100, 100);
 
+        $data['config_store_localized'] = \CodeCart\Core\StoreLocale::formRows($this->request->post['config_store_localized'] ?? ($store_info['config_store_localized'] ?? array()), $data['languages'], (string)$data['config_language'], $data, DIR_IMAGE);
+        foreach ($data['config_store_localized'] as &$row) {
+            $logo_path = $row['logo'] ?? '';
+            $row['logo_thumb'] = $logo_path !== '' ? ($this->model_tool_image->resize($logo_path, 100, 100) ?: $data['placeholder']) : $data['placeholder'];
+            foreach (array('name','owner','address','open','comment') as $field) {
+                if (isset($row[$field])) { $row[$field] = html_entity_decode($row[$field], ENT_QUOTES, 'UTF-8'); }
+            }
+        }
+        unset($row);
+        $data['help_store_localized'] = $this->language->get('help_store_localized');
+
+
+
 		if (isset($this->request->post['config_icon'])) {
 			$data['config_icon'] = $this->request->post['config_icon'];
 		} elseif (isset($store_info['config_icon'])) {
@@ -693,6 +741,38 @@ class ControllerSettingStore extends Controller {
 			$data['config_secure'] = '';
 		}
 
+
+		require_once(DIR_SYSTEM . 'library/codecart/merchant_schema.php');
+		$data['merchant_schema_text'] = $this->load->language('setting/merchant_schema');
+		$data['merchant_schema_values'] = array();
+		foreach (CodeCartMerchantSchema::defaults() as $key => $default) {
+			if (isset($this->request->post[$key])) {
+				$data['merchant_schema_values'][$key] = $this->request->post[$key];
+			} else {
+				$data['merchant_schema_values'][$key] = (isset($store_info[$key]) ? $store_info[$key] : $default);
+			}
+		}
+		$data['merchant_schema_error'] = isset($this->error['merchant_schema']) ? $this->error['merchant_schema'] : '';
+		$data['merchant_schema_show_master'] = true;
+
+		$data['config_codecart_structured_data_status'] = isset($this->request->post['config_codecart_structured_data_status'])
+			? (int)$this->request->post['config_codecart_structured_data_status']
+			: (isset($store_info['config_codecart_structured_data_status']) ? (int)$store_info['config_codecart_structured_data_status'] : ($this->config->has('config_codecart_structured_data_status') ? (int)$this->config->get('config_codecart_structured_data_status') : 1));
+
+		$data['config_codecart_pwa_status'] = isset($this->request->post['config_codecart_pwa_status'])
+			? (int)$this->request->post['config_codecart_pwa_status']
+			: (int)($store_info['config_codecart_pwa_status'] ?? 0);
+		$data['entry_codecart_pwa'] = $this->language->get('entry_codecart_pwa');
+		$data['help_codecart_pwa'] = $this->language->get('help_codecart_pwa');
+
+		$data['config_codecart_workbox_status'] = isset($this->request->post['config_codecart_workbox_status'])
+			? (int)$this->request->post['config_codecart_workbox_status']
+			: (int)($store_info['config_codecart_workbox_status'] ?? 0);
+		$data['codecart_workbox_library_ready'] = is_file(DIR_CATALOG . 'view/javascript/codecart/workbox/v7.4.1/workbox-sw.js');
+		$data['entry_codecart_workbox'] = $this->language->get('entry_codecart_workbox');
+		$data['help_codecart_workbox'] = $this->language->get('help_codecart_workbox');
+		$data['text_codecart_workbox_library_missing'] = $this->language->get('text_codecart_workbox_library_missing');
+
 		$data['header'] = $this->load->controller('common/header');
 		$data['column_left'] = $this->load->controller('common/column_left');
 		$data['footer'] = $this->load->controller('common/footer');
@@ -735,6 +815,18 @@ class ControllerSettingStore extends Controller {
 
 		if (!empty($this->request->post['config_customer_group_display']) && !in_array($this->request->post['config_customer_group_id'], $this->request->post['config_customer_group_display'])) {
 			$this->error['customer_group_display'] = $this->language->get('error_customer_group_display');
+		}
+
+
+		require_once(DIR_SYSTEM . 'library/codecart/merchant_schema.php');
+		$schema_errors = CodeCartMerchantSchema::errors(CodeCartMerchantSchema::clean($this->request->post));
+		if ($schema_errors) {
+			$this->load->language('setting/merchant_schema');
+			$messages = array();
+			foreach ($schema_errors as $schema_error) {
+				$messages[] = $this->language->get('merchant_schema_error_' . $schema_error);
+			}
+			$this->error['merchant_schema'] = implode(' ', $messages);
 		}
 
 		if ($this->error && !isset($this->error['warning'])) {

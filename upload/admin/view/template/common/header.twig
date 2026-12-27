@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html dir="{{ direction }}" lang="{{ lang }}">
+<html dir="{{ direction }}" lang="{{ lang }}" data-ccp-table-actions="{{ text_table_actions|e('html_attr') }}" data-ccp-motion="{{ codecart_admin_motion|default('balanced')|e('html_attr') }}" data-ccp-editor="{{ codecart_editor|default('summernote')|e('html_attr') }}">
 <head>
 <meta charset="UTF-8" />
 <script>(function(){try{var m=localStorage.getItem('codecart_admin_theme')||'light';var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('ccp-admin-dark',d);document.documentElement.setAttribute('data-ccp-admin-theme',m);}catch(e){}})();</script>
@@ -12,13 +12,15 @@
 <meta name="keywords" content="{{ keywords }}" />
 {% endif %}
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<script type="text/javascript" src="view/javascript/jquery/jquery-3.7.1.min.js"></script>
+<script type="text/javascript" src="view/javascript/jquery/jquery-3.8.0.min.js"></script>
+<script type="text/javascript" src="view/javascript/jquery/jquery-migrate-3.6.0.min.js"></script>
 <script type="text/javascript" src="view/javascript/bootstrap/js/bootstrap.min.js"></script>
 <link href="view/stylesheet/bootstrap.css" type="text/css" rel="stylesheet" />
-<link href="view/javascript/font-awesome/css/font-awesome.min.css?v=6.7.2-cc177" type="text/css" rel="stylesheet" />
-<script src="view/javascript/datetimepicker/codecart-native-datetimepicker.js?v=3.0.6.0-dtp187" type="text/javascript"></script>
-<link href="view/javascript/datetimepicker/codecart-native-datetimepicker.css?v=3.0.6.0-dtp187" type="text/css" rel="stylesheet" media="screen" />
-<link type="text/css" href="view/stylesheet/stylesheet.css?v=3.0.6.0-20261011-notifications" rel="stylesheet" media="screen" />
+<link href="view/javascript/font-awesome/css/font-awesome.min.css?v=7.3.1-cc179" type="text/css" rel="stylesheet" />
+<script src="view/javascript/datetimepicker/language/calendar-locales.js?v=1.9.1" type="text/javascript"></script>
+<script src="view/javascript/datetimepicker/codecart-native-datetimepicker.js?v=3.0.6.1-dtp191" type="text/javascript"></script>
+<link href="view/javascript/datetimepicker/codecart-native-datetimepicker.css?v=3.0.6.1-dtp191" type="text/css" rel="stylesheet" media="screen" />
+<link type="text/css" href="{{ core_stylesheet|e('html_attr') }}" rel="stylesheet" media="screen" />
 <style>:root{--ccp-admin-accent:{{ admin_accent_color }};--ccp-admin-sidebar:{{ admin_sidebar_color }};--ccp-admin-submenu:{{ admin_submenu_color }};--ccp-admin-surface:{{ admin_surface_color }};}</style>
 {% for style in styles %}
 <link type="text/css" href="{{ style.href }}" rel="{{ style.rel }}" media="{{ style.media }}" />
@@ -27,34 +29,45 @@
 <link href="{{ link.href }}" rel="{{ link.rel }}" />
 {% endfor %}
 {% if not has_store_favicon %}<link rel="icon" type="image/webp" href="view/image/favicon.webp?v={{ package_build }}" />{% endif %}
-{% if (current_route|default('')) in ['extension/module/uni_settings','extension/theme/unishop2'] %}<style id="ccp-unishop-admin-compat">#unishop .nav-pills>li>a.section-0,#unishop .nav-pills>li>a.section-1,#unishop .nav-pills>li>a.section-2{position:relative;display:block;box-sizing:border-box;width:100%;padding-right:38px!important;white-space:normal;overflow:visible}#unishop .nav-pills>li>a.section-0>i,#unishop .nav-pills>li>a.section-1>i,#unishop .nav-pills>li>a.section-2>i{position:absolute;right:12px;top:50%;margin-top:-7px}#unishop .nav-pills .new-sticker{right:34px!important;top:50%!important;margin-top:-7px!important}#unishop .uni_set{min-width:0}#unishop #module{min-width:0;overflow:hidden}</style>{% endif %}
-<script src="view/javascript/editor/opencart.js?v=3.0.6.0" type="text/javascript"></script>
+{% if (current_route|default('')) in ['extension/module/uni_settings','extension/theme/unishop2'] %}<link href="view/stylesheet/codecart-unishop-compat.css?v={{ package_build }}" type="text/css" rel="stylesheet" media="screen" />{% endif %}
+<script src="view/javascript/editor/opencart.js?v={{ package_build }}-editor12" type="text/javascript"></script>
 <script>window.CodeCartI18n={{ codecart_ui_i18n|json_encode|raw }};</script>
-<script src="view/javascript/common.js?v=3.0.6.0" type="text/javascript"></script>
-<script src="view/javascript/codecart-admin-ui.js?v=3.0.6.0" type="text/javascript"></script>
-{% for asset_id, asset in modern_assets %}
+<script src="{{ core_script|e('html_attr') }}" type="text/javascript"></script>
+<script src="view/javascript/codecart-admin-ui.js?v={{ package_build }}-ui8" type="text/javascript"></script>
+<script src="view/javascript/codecart-admin-motion.js?v={{ package_build }}" defer></script>
+<script src="view/javascript/codecart-header-overflow.js?v={{ package_build }}-hdr4" type="text/javascript" defer></script>
+{% for asset in modern_assets %}
 {% if asset.preload %}<link rel="preload" href="{{ asset.url }}" as="{% if asset.type == 'style' %}style{% else %}script{% endif %}" />{% endif %}
 {% if asset.type == 'style' %}<link rel="stylesheet" href="{{ asset.url }}" media="{{ asset.media }}" />{% elseif asset.type == 'script' %}<script src="{{ asset.url }}"{% if asset.module %} type="module"{% else %} type="text/javascript"{% endif %}{% if asset.defer %} defer{% endif %}{% if asset.async %} async{% endif %}></script>{% endif %}
 {% endfor %}
-<link type="text/css" href="view/stylesheet/codecart-admin-dark.css?v=3.0.6.0-b126" rel="stylesheet" media="screen" />
+<link type="text/css" href="view/stylesheet/codecart-admin-dark.css?v={{ package_build }}-dark2" rel="stylesheet" media="screen" />
 {% for script in scripts %}
 <script type="text/javascript" src="{{ script }}"></script>
 {% endfor %}
+<link href="view/stylesheet/codecart-main-ui.css?v={{ package_build }}-ui28" rel="stylesheet" type="text/css" />
+<link href="view/stylesheet/codecart-feedback.css?v=3.0.6.1-fb1" rel="stylesheet" type="text/css" />
+<link href="view/stylesheet/codecart-admin-motion.css?v={{ package_build }}-motion1" rel="stylesheet" type="text/css" />
+<script src="view/javascript/codecart-table-ellipsis.js?v={{ package_build }}-7" defer></script>
+<script src="view/javascript/codecart-help-tooltips.js?v={{ package_build }}" defer></script>
+<style>
+.ccp-error-log-menu .ccp-error-log-count{display:inline-block;margin-left:4px;min-width:17px;padding:1px 4px;border-radius:9px;background:#b54536;color:#fff;font-size:10px;font-weight:600;line-height:15px;text-align:center;vertical-align:middle}
+.ccp-error-log-menu .ccp-error-log-count.is-empty{background:#778696}
+</style>
 </head>
 <body>
 <div id="container">
-<header id="header" class="navbar navbar-static-top">
+<header id="header" class="navbar navbar-static-top"{% if workspace_user_id is defined %} data-ccp-workspace-user="{{ workspace_user_id }}"{% endif %}>
   <div class="container-fluid">
     <div id="header-logo" class="navbar-header"><a href="{{ home }}" class="navbar-brand"><img src="view/image/logo.webp?v={{ package_build }}" alt="{{ heading_title }}" title="{{ heading_title }}" /></a></div>
-    {% if logged %}<a href="#" id="button-menu" class="hidden-md hidden-lg"><span class="fa fa-bars"></span></a>
+    {% if logged %}<a href="#" id="button-menu" class="hidden-md hidden-lg" aria-label="{{ text_navigation|e('html_attr') }}"><span class="fa fa-bars" aria-hidden="true"></span></a>
     <ul class="nav pull-left">
-      <li class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown"  title="{{ text_new }}"><i class="fa fa-plus fa-lg"></i> <span class="header-item">{{ text_new }}</span></a>
+      <li class="dropdown ccp-new-menu"><a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false" title="{{ text_new }}"><i class="fa fa-plus fa-lg"></i> <span class="header-item">{{ text_new }}</span></a>
         <ul class="dropdown-menu dropdown-menu-left alerts-dropdown">
-          <li><a href="{{ new_product }}" style="display: block; overflow: auto;">{{ text_new_product }}</a></li>
-          <li><a href="{{ new_category }}" style="display: block; overflow: auto;">{{ text_new_category }}</a></li>
-          <li><a href="{{ new_manufacturer }}" style="display: block; overflow: auto;">{{ text_new_manufacturer }}</a></li>
-          <li><a href="{{ new_customer }}" style="display: block; overflow: auto;">{{ text_new_customer }}</a></li>
-          <li><a href="{{ new_download }}" style="display: block; overflow: auto;">{{ text_new_download }}</a></li>
+          <li><a href="{{ new_product }}">{{ text_new_product }}</a></li>
+          <li><a href="{{ new_category }}">{{ text_new_category }}</a></li>
+          <li><a href="{{ new_manufacturer }}">{{ text_new_manufacturer }}</a></li>
+          <li><a href="{{ new_customer }}">{{ text_new_customer }}</a></li>
+          <li><a href="{{ new_download }}">{{ text_new_download }}</a></li>
         </ul>
       </li>
     </ul>
@@ -63,8 +76,34 @@
       {{ search }}
     </div>
     <ul class="nav navbar-nav navbar-right">
+      {% if error_log_href %}
+      <li class="ccp-error-log-menu"><a href="{{ error_log_href }}" title="{{ error_log_title }}" aria-label="{{ error_log_title }}"><i class="fa fa-exclamation-triangle" aria-hidden="true"></i>{% if error_log_unique is not null %}<span class="ccp-error-log-count{% if error_log_unique == 0 %} is-empty{% endif %}">{{ error_log_unique > 999 ? '999+' : error_log_unique }}</span>{% endif %}</a></li>
+      {% endif %}
       <li class="ccp-modification-refresh-menu ccp-ocmod-state-{{ ocmod_state }}"><a href="{{ modification_refresh }}" title="{{ ocmod_state_title }}" aria-label="{{ ocmod_state_title }}"><i class="fa fa-refresh" aria-hidden="true"></i><span class="ccp-ocmod-state-dot" aria-hidden="true"></span><span class="sr-only">{{ ocmod_state_title }}</span></a></li>
       <li class="ccp-admin-theme-menu"><a href="#" id="ccp-admin-theme-toggle" role="button" title="{{ text_admin_theme_toggle }}" aria-label="{{ text_admin_theme_toggle }}" aria-pressed="false"><i class="fa fa-moon" aria-hidden="true"></i><span class="sr-only">{{ text_admin_theme }}</span></a></li>
+      {% if language_current_flag and language_options|length > 1 and language_action %}
+      <li class="dropdown ccp-admin-language-menu">
+        <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false" title="{{ text_admin_language }}" aria-label="{{ text_admin_language }}">
+          <img src="{{ language_current_flag }}"{% if codecart_language_flags[language_current] is defined and language_current_flag == 'language/' ~ language_current ~ '/' ~ language_current ~ '.png' %} srcset="{{ codecart_language_flags[language_current]|e('html_attr') }} 1x"{% endif %} class="ccp-admin-language-flag" alt="" aria-hidden="true" /><span class="sr-only">{{ text_admin_language }}</span>
+        </a>
+        <ul class="dropdown-menu dropdown-menu-right" aria-label="{{ text_admin_language }}">
+          {% for option in language_options %}
+          <li>
+            <form action="{{ language_action }}" method="post">
+              <input type="hidden" name="language" value="{{ option.code }}" />
+              <input type="hidden" name="redirect" value="{{ language_return }}" />
+              <button type="submit" class="ccp-admin-language-option{% if option.code == language_current %} is-active{% endif %}"{% if option.code == language_current %} aria-current="true"{% endif %}>
+                <img src="{{ option.flag }}"{% if codecart_language_flags[option.code] is defined and option.flag == 'language/' ~ option.code ~ '/' ~ option.code ~ '.png' %} srcset="{{ codecart_language_flags[option.code]|e('html_attr') }} 1x"{% endif %} class="ccp-admin-language-flag" alt="" aria-hidden="true" />
+                <span>{{ option.name }}</span>
+                {% if option.code == language_current %}<i class="fa fa-check" aria-hidden="true"></i>{% endif %}
+              </button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      </li>
+      {% endif %}
+      <li class="ccp-palette-menu"><a href="#" role="button" title="{{ text_quick_nav }} (Ctrl+K)" aria-label="{{ text_quick_nav }} (Ctrl+K)"><i class="fa-regular fa-compass" aria-hidden="true"></i></a></li>
       <li class="dropdown ccp-notification-menu"><a href="#" class="dropdown-toggle ccp-notification-toggle" data-toggle="dropdown" title="{{ text_system_notifications }}" aria-label="{{ text_system_notifications }}"><i class="fa fa-bell"></i>{% if notification_count %}<span class="ccp-notification-count">{{ notification_count }}</span>{% endif %}</a>
         <ul class="dropdown-menu dropdown-menu-right ccp-notification-dropdown">
           <li class="dropdown-header"><i class="fa fa-bell-o"></i> {{ text_system_notifications }}</li>
@@ -75,6 +114,7 @@
       <li class="dropdown ccp-admin-profile"><a href="#" class="dropdown-toggle" data-toggle="dropdown" title="{{ firstname }} {{ lastname }}">{% if image %}<img src="{{ image }}" alt="{{ firstname }} {{ lastname }}" title="{{ username }}" id="user-profile" class="img-circle" />{% else %}<span id="user-profile" class="ccp-admin-profile-fallback img-circle" title="{{ username }}" aria-hidden="true"><i class="fa fa-user"></i></span>{% endif %}<span class="ccp-admin-profile-name hidden-xs">{{ firstname }} {{ lastname }}</span> <i class="fa fa-caret-down fa-fw"></i></a>
         <ul class="dropdown-menu dropdown-menu-right">
           <li><a href="{{ profile }}"><i class="fa fa-user-circle-o fa-fw"></i> {{ text_profile }}</a></li>
+          <li><a href="{{ two_factor }}"><i class="fa fa-shield fa-fw"></i> {{ text_two_factor }}</a></li>
           <li role="separator" class="divider"></li>
           <li class="dropdown-header">{{ text_store }}</li>
           {% for store in stores %}
@@ -88,7 +128,11 @@
           <li><a href="{{ codecart_forum|e }}" target="_blank" rel="noopener noreferrer"><i class="fa fa-comments fa-fw"></i> {{ text_telegram_forum }}</a></li>
         </ul>
       </li>
-      <li><a href="{{ logout }}"><i class="fa fa-sign-out"></i> <span class="hidden-xs hidden-sm hidden-md">{{ text_logout }}</span></a></li>
+      <li><a href="{{ logout }}" aria-label="{{ text_logout|e('html_attr') }}"><i class="fa fa-sign-out" aria-hidden="true"></i> <span class="hidden-xs hidden-sm hidden-md">{{ text_logout }}</span></a></li>
+      <li class="ccp-header-more" hidden><button type="button" id="ccp-header-more-toggle" aria-expanded="false" aria-controls="ccp-header-overflow-panel" title="{{ text_header_more }}" aria-label="{{ text_header_more }}"><i class="fa fa-ellipsis-h" aria-hidden="true"></i><span class="sr-only">{{ text_header_more }}</span></button></li>
     </ul>
+    <div id="ccp-header-overflow-panel" class="ccp-header-overflow-panel" hidden role="group" aria-label="{{ text_header_more }}">
+      <ul class="nav ccp-header-overflow-items"></ul>
+    </div>
     {% endif %} </div>
 </header>

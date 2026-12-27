@@ -2,13 +2,8 @@
 class ControllerStartupPermission extends Controller {
 	public function index() {
 		if (isset($this->request->get['route'])) {
-			$route = '';
-
 			$part = explode('/', $this->request->get['route']);
-
-			if (isset($part[0])) {
-				$route .= $part[0];
-			}
+			$route = $part[0];
 
 			if (isset($part[1])) {
 				$route .= '/' . $part[1];
@@ -39,6 +34,8 @@ class ControllerStartupPermission extends Controller {
 			// Catalog transfer is a dedicated endpoint of the Backup / Restore page.
 			// Reuse the existing tool/backup access permission so upgrades do not
 			// require administrators to edit every user group manually.
+			if ($route === 'marketing/merchant_api') { $route = 'extension/feed/google_base'; }
+			if ($route === 'report/seo_diagnostics') { $route = 'design/seo_url'; }
 			if ($route === 'report/lost_url') { $route = 'report/online'; }
 			if ($route === 'tool/catalog_transfer') {
 				$route = 'tool/backup';
@@ -49,9 +46,11 @@ class ControllerStartupPermission extends Controller {
 				'common/dashboard',
 				'common/login',
 				'common/logout',
+				'common/language',
 				'common/forgotten',
 				'common/reset',
 				'common/totp',
+				'common/two_factor',
 				'common/device_authorize',
 				'error/not_found',
 				'error/permission'

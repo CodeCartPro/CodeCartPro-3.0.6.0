@@ -2,6 +2,8 @@
 namespace CodeCart\Core;
 
 final class Heartbeat {
+    private const NETWORK_TASKS = array('core.currency.refresh', 'core.mail.campaign', 'core.cart.reminder', 'core.stock.notify', 'core.backup.database');
+
     private $registry;
     private $log;
 
@@ -39,7 +41,7 @@ final class Heartbeat {
     }
 
     public function run(int $interval = 300): void {
-        if (PHP_SAPI === 'cli' || defined('CODECART_CLI') || !defined('DIR_STORAGE')) { return; }
+        if (PHP_SAPI === 'cli' || defined('CODECART_CLI') || !defined('DIR_STORAGE') || defined('DIR_CATALOG') || defined('DIR_OPENCART')) { return; }
         $script = isset($_SERVER['SCRIPT_NAME']) ? basename((string)$_SERVER['SCRIPT_NAME']) : '';
         $route = isset($_GET['route']) ? trim((string)$_GET['route'], '/') : '';
         if ($script === 'cron.php' || $script === 'cli.php' || strpos($route, 'cron/') === 0) { return; }
@@ -61,16 +63,20 @@ final class Heartbeat {
             fwrite($handle, (string)$now);
             fflush($handle);
 
+            $scheduler = new Scheduler($this->registry);
+            $host = $scheduler->hostHeartbeat();
+            if ($host && (int)$host['age_minutes'] < 10) { return; }
+
             // On mod_php/CGI the visitor would wait for scheduled work (currency
             // providers, SMTP queue, ...). Hand the work to a detached loopback
-            // request instead; fall back to inline execution when loopback is
-            // unavailable or was detected as blocked on this host.
-            if (!self::canFinishRequest() && $this->spawnLoopback($directory)) {
-                return;
+            // request instead; when loopback is unavailable run inline only what a
+            // customer waits for (the transactional mail queue) and leave slow
+            // network and bulk tasks to a real cron.
+            if (self::canFinishRequest()) {
+                $scheduler->runDue(5, 'visitor');
+            } elseif (!$this->spawnLoopback($directory)) {
+                $scheduler->runDue(5, 'visitor', self::NETWORK_TASKS);
             }
-
-            $scheduler = new Scheduler($this->registry);
-            $scheduler->runDue(5);
         } catch (\Throwable $e) {
             if ($this->log) { $this->log->write('CodeCart PRO heartbeat failed: ' . $e->getMessage()); }
         } finally {
@@ -101,7 +107,7 @@ final class Heartbeat {
         }
 
         $base = '';
-        if (function_exists('codecart_is_https') && codecart_is_https() && defined('HTTPS_SERVER')) {
+        if (codecart_is_https() && defined('HTTPS_SERVER')) {
             $base = (string)HTTPS_SERVER;
         } elseif (defined('HTTP_SERVER')) {
             $base = (string)HTTP_SERVER;

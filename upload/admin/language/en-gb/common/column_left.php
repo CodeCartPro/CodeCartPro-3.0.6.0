@@ -73,9 +73,19 @@ $_['text_zone']                 = 'Zones';
 $_['text_recurring']            = 'Recurring Profiles';
 $_['text_order_recurring']      = 'Recurring Orders';
 $_['text_product_stats']         = 'Products';
-$_['text_complete_status']      = 'Enabled';
-$_['text_processing_status']    = 'Out of Stock';
-$_['text_other_status']         = 'Disabled';
+$_['text_all_products'] = 'All products';
+$_['text_stats_enabled'] = 'Enabled';
+$_['text_stats_out_of_stock'] = 'Out of stock';
+$_['text_stats_disabled'] = 'Disabled';
+$_['text_stats_no_image'] = 'No main photo';
+$_['text_stats_no_category'] = 'No category';
+$_['text_stats_no_price'] = 'No price';
+$_['text_stats_zero_quantity'] = 'Zero stock';
+$_['text_stats_small_image'] = 'Photo < 500×500';
+$_['button_stats_scan'] = 'Scan photos';
+$_['text_stats_scan_progress'] = 'Checked %1 of %2 products.';
+$_['text_stats_scan_complete'] = 'Checked %1 products. Found %2. Could not read %3 files.';
+$_['text_stats_scan_error'] = 'Photo scan failed. Click Scan photos to retry.';
 
 $_['text_scheduler'] = 'Cron / Scheduler';
 
@@ -98,6 +108,7 @@ $_['text_blog'] = 'Blog';
 $_['text_lost_urls'] = 'Lost URLs (404)';
 
 $_['text_public_document'] = 'Public Documents';
+$_['text_search_query'] = 'Search queries';
 
 // CodeCart PRO: aligned locale keys
 $_['text_analytics'] = 'Analytics';
@@ -155,3 +166,4 @@ $_['text_seopult'] = 'SeoPult';
 $_['text_seopult_help'] = 'SeoPult instructions';
 $_['text_blogun'] = 'Blogun';
 $_['text_blogun_help'] = 'Blogun instructions';
+$_['text_seo_diagnostics'] = 'SEO diagnostics';

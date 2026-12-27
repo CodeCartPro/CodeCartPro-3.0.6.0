@@ -15,7 +15,7 @@ class ControllerUpgradeUpgrade extends Controller {
         foreach (array(
             'heading_title','text_upgrade','text_server','text_steps','text_error','text_clear','text_admin','text_user','text_setting','text_store','text_backup',
             'text_preflight','text_preflight_help','text_component','text_current','text_status','text_ok','text_warning','text_blocker','text_backup_confirm',
-            'text_preflight_ready','text_preflight_blocked','text_repair_mode','text_repair_help','error_ajax','entry_progress','button_continue'
+            'text_preflight_ready','text_preflight_blocked','text_warnings_nonblocking','text_backup_unlock','text_repair_mode','text_repair_help','error_ajax','entry_progress','button_continue'
         ) as $key) {
             $data[$key] = $this->language->get($key);
         }
@@ -28,6 +28,9 @@ class ControllerUpgradeUpgrade extends Controller {
         $data['preflight'] = $preflight['rows'];
         $data['preflight_blockers'] = $preflight['blockers'];
         $data['preflight_warnings'] = $preflight['warnings'];
+        $data['preflight_blocker_rows'] = array_values(array_filter($preflight['rows'], static function($row) {
+            return isset($row['state']) && $row['state'] === 'blocker';
+        }));
 
         $data['header'] = $this->load->controller('common/header');
         $data['footer'] = $this->load->controller('common/footer');
@@ -48,7 +51,10 @@ class ControllerUpgradeUpgrade extends Controller {
         $attempts = isset($this->session->data['codecart_upgrade_login_attempts']) ? (int)$this->session->data['codecart_upgrade_login_attempts'] : 0;
         $blockedUntil = isset($this->session->data['codecart_upgrade_login_blocked']) ? (int)$this->session->data['codecart_upgrade_login_blocked'] : 0;
 
-        if ($blockedUntil > time()) {
+        $postedUsername = isset($this->request->post['username']) ? trim((string)$this->request->post['username']) : '';
+        $protection = $this->loginProtection();
+
+        if ($blockedUntil > time() || ($protection && $postedUsername !== '' && $protection->isBlocked($postedUsername))) {
             $this->session->data['codecart_upgrade_login_error'] = $this->language->get('error_login_attempts');
         } elseif ($expected === '' || $provided === '' || !hash_equals($expected, $provided)) {
             $this->session->data['codecart_upgrade_login_error'] = $this->language->get('error_login');
@@ -66,6 +72,9 @@ class ControllerUpgradeUpgrade extends Controller {
                 unset($this->session->data['codecart_upgrade_login_attempts'], $this->session->data['codecart_upgrade_login_error'], $this->session->data['codecart_upgrade_login_blocked']);
             } else {
                 usleep(random_int(300000, 800000));
+                if ($protection && $username !== '') {
+                    $protection->recordFailure($username);
+                }
                 $attempts++;
                 $this->session->data['codecart_upgrade_login_attempts'] = $attempts;
                 if ($attempts >= 5) {
@@ -132,13 +141,30 @@ class ControllerUpgradeUpgrade extends Controller {
                 $json['next'] = str_replace('&amp;', '&', $this->url->link('upgrade/upgrade/next', 'step=' . ($step + 1) . ($repair ? '&repair=1' : '')));
             } catch (\Throwable $exception) {
                 $this->log->write('Upgrade step ' . $step . ' failed: ' . $exception->getMessage());
-                $json['error'] = $this->language->get('error_upgrade_step');
+                // Identify a safe migration stage, never expose raw SQL or paths.
+                $phase = $migration === '3052' ? $this->lastMigrationFailurePhase() : '';
+                $label = $migration . ($phase !== '' ? ' / ' . $phase : '');
+                $json['error'] = sprintf($this->language->get('error_upgrade_stage'), $label)
+                    . ' ' . $this->language->get('error_upgrade_step');
             }
         } else {
             unset($this->session->data['codecart_upgrade_backup_confirmed_at']);
             $json['success'] = $this->language->get('text_success');
         }
         $this->json($json);
+    }
+
+    /**
+     * The protected Core marker identifies the precise internal migration stage.
+     * Reveal only an allowlisted stage token, not the exception message.
+     */
+    private function lastMigrationFailurePhase(): string {
+        if (!defined('DIR_STORAGE')) { return ''; }
+        $marker = rtrim((string)DIR_STORAGE, '/\\') . '/codecart/core-migration.failed';
+        if (!is_file($marker) || (int)@filemtime($marker) < time() - 120) { return ''; }
+        $line = @file_get_contents($marker, false, null, 0, 512);
+        if (!is_string($line) || !preg_match('/(?:^|\s)step=([a-zA-Z0-9_.-]{1,80})(?:\s|$)/', $line, $matches)) { return ''; }
+        return $matches[1];
     }
 
     private function getMigrationFiles() {
@@ -174,10 +200,15 @@ class ControllerUpgradeUpgrade extends Controller {
             $rows[] = array('component'=>$component,'current'=>$current,'state'=>$state,'message'=>$message);
         };
 
-        $phpOk = version_compare(PHP_VERSION, '8.1.0', '>=') && version_compare(PHP_VERSION, '8.6.0', '<');
+        $phpOk = version_compare(PHP_VERSION, '8.2.0', '>=') && version_compare(PHP_VERSION, '8.7.0', '<');
         $add('PHP', PHP_VERSION, $phpOk ? 'ok' : 'blocker', $this->language->get('preflight_php'));
 
-        // Third-party compatibility notices are informative only. CodeCart itself supports PHP 8.1–8.5;
+        require_once DIR_SYSTEM . 'helper/codecart_patch_level.php';
+        if (codecart_php_patch_notice(PHP_VERSION_ID)) {
+            $add('PHP', PHP_VERSION, 'warning', $this->language->get('text_php_patch_notice'));
+        }
+
+        // Third-party compatibility notices are informative only. CodeCart itself supports PHP 8.2–8.6;
         // the administrator may intentionally run a legacy theme/payment on a lower PHP version.
         $uniDetected = is_file(DIR_OPENCART . 'admin/controller/extension/module/uni_settings.php') || is_dir(DIR_OPENCART . 'catalog/view/theme/unishop2');
         if ($uniDetected && version_compare(PHP_VERSION, '8.4.0', '>=')) {
@@ -186,8 +217,11 @@ class ControllerUpgradeUpgrade extends Controller {
         if ((bool)$this->config->get('module_pp_braintree_button_status') && version_compare(PHP_VERSION, '8.4.0', '>=')) {
             $add('Legacy Braintree Button', 'enabled', 'warning', 'Legacy Braintree files are preserved. Verify this payment integration on the selected PHP version.');
         }
-        if ((bool)$this->config->get('payment_divido_status') || (bool)$this->config->get('module_divido_calculator_status')) {
-            $add('Legacy Divido', 'enabled', 'warning', 'Divido is not part of CodeCart Core. Active legacy files are preserved and must be verified separately.');
+        $dividoActive = (bool)$this->config->get('payment_divido_status') || (bool)$this->config->get('module_divido_calculator_status');
+        if ($dividoActive || is_file(DIR_OPENCART . 'catalog/controller/extension/payment/divido.php')
+            || is_file(DIR_OPENCART . 'catalog/model/extension/payment/divido.php')
+            || is_file(DIR_OPENCART . 'catalog/controller/extension/module/divido_calculator.php')) {
+            $add('Legacy Divido', $dividoActive ? 'ON' : 'PHP', 'warning', $this->language->get('preflight_divido'));
         }
 
         $extensions = array(
@@ -406,6 +440,24 @@ class ControllerUpgradeUpgrade extends Controller {
         return true;
     }
 
+    /**
+     * The session counter alone is reset by dropping the cookie, so failed attempts
+     * are also counted per user name and address in the table the administration
+     * sign-in uses. Stores updated from a schema without that table keep the
+     * session counter only until the migration has created it.
+     */
+    private function loginProtection() {
+        if (!$this->registry->has('db') || !defined('DB_PREFIX') || !$this->registry->has('config') || !$this->registry->has('request')) {
+            return null;
+        }
+        try {
+            $table = $this->db->query("SHOW TABLES LIKE '" . $this->db->escape(DB_PREFIX . 'codecart_admin_login_attempt') . "'");
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return $table->num_rows ? new \CodeCart\Core\LoginProtection($this->registry) : null;
+    }
+
     private function verifyAdministrator($username, $password) {
         if ($username === '' || $password === '' || !$this->registry->has('db') || !defined('DB_PREFIX')) {
             return 0;
@@ -428,7 +480,7 @@ class ControllerUpgradeUpgrade extends Controller {
     }
 
     private function renderLogin() {
-        foreach (array('heading_title', 'text_upgrade', 'text_login_required', 'entry_username', 'entry_password', 'button_login') as $key) {
+        foreach (array('heading_title', 'text_upgrade', 'text_login_required', 'entry_username', 'entry_password', 'button_login', 'button_show_password', 'button_hide_password') as $key) {
             $data[$key] = $this->language->get($key);
         }
         $data['error_login'] = isset($this->session->data['codecart_upgrade_login_error']) ? (string)$this->session->data['codecart_upgrade_login_error'] : '';

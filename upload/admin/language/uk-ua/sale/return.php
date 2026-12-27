@@ -26,7 +26,7 @@ $_['column_date_added']    = 'Дата додавання';
 $_['column_date_modified'] = 'Дата оновлення';
 $_['column_comment']       = 'Коментар';
 $_['column_notify']        = 'Покупець повідомлений';
-$_['column_action']        = 'Дія';
+$_['column_action']        = 'Дії';
 
 // Entry
 $_['entry_customer']      = 'Покупець';
@@ -66,3 +66,4 @@ $_['error_model']         = 'Модель має містити від 3 до 64
 // CodeCart PRO: completed Ukrainian language keys.
 $_['text_history_add'] = 'Додати до історії';
 $_['error_reason'] = 'Виберіть причину повернення!';
+$_['error_invalid_history'] = 'Не вдалося оновити історію. Перевірте заявку, статус та довжину коментаря (до 3000 символів).';

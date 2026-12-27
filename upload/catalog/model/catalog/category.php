@@ -32,6 +32,29 @@ class ModelCatalogCategory extends Model {
 		return $out;
 	}
 
+	/**
+	 * Enabled categories of this store whose name contains the query words, also read in the other
+	 * keyboard layout or alphabet. 'path' is the full category path as used in category links.
+	 */
+	public function searchCategories($query, $limit = 3) {
+		$readings = array();
+		foreach (\CodeCart\Core\SmartSearch::wordGroups($query) as $words) {
+			$parts = array();
+			foreach ($words as $word) {
+				$parts[] = "cd.name LIKE '%" . $this->db->escape($word) . "%'";
+			}
+			$readings[] = '(' . implode(' AND ', $parts) . ')';
+		}
+
+		if (!$readings) {
+			return array();
+		}
+
+		$query = $this->db->query("SELECT c.category_id, cd.name, (SELECT GROUP_CONCAT(cp.path_id ORDER BY cp.level SEPARATOR '_') FROM " . DB_PREFIX . "category_path cp WHERE cp.category_id = c.category_id) AS path FROM " . DB_PREFIX . "category c INNER JOIN " . DB_PREFIX . "category_description cd ON (c.category_id = cd.category_id) INNER JOIN " . DB_PREFIX . "category_to_store c2s ON (c.category_id = c2s.category_id) WHERE cd.language_id = '" . (int)$this->config->get('config_language_id') . "' AND c2s.store_id = '" . (int)$this->config->get('config_store_id') . "' AND c.status = '1' AND (" . implode(' OR ', $readings) . ") ORDER BY cd.name ASC LIMIT " . max(1, (int)$limit));
+
+		return $query->rows;
+	}
+
 	public function getCategories($parent_id = 0) {
 		$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "category c LEFT JOIN " . DB_PREFIX . "category_description cd ON (c.category_id = cd.category_id) LEFT JOIN " . DB_PREFIX . "category_to_store c2s ON (c.category_id = c2s.category_id) WHERE c.parent_id = '" . (int)$parent_id . "' AND cd.language_id = '" . (int)$this->config->get('config_language_id') . "' AND c2s.store_id = '" . (int)$this->config->get('config_store_id') . "'  AND c.status = '1' ORDER BY c.sort_order, LCASE(cd.name)");
 
@@ -73,12 +96,19 @@ class ModelCatalogCategory extends Model {
 		if ($implode) {
 			$filter_group_query = $this->db->query("SELECT DISTINCT f.filter_group_id, fgd.name, fg.sort_order FROM " . DB_PREFIX . "filter f LEFT JOIN " . DB_PREFIX . "filter_group fg ON (f.filter_group_id = fg.filter_group_id) LEFT JOIN " . DB_PREFIX . "filter_group_description fgd ON (fg.filter_group_id = fgd.filter_group_id) WHERE f.filter_id IN (" . implode(',', $implode) . ") AND fgd.language_id = '" . (int)$this->config->get('config_language_id') . "' GROUP BY f.filter_group_id ORDER BY fg.sort_order, LCASE(fgd.name)");
 
+			$filter_query = $this->db->query("SELECT DISTINCT f.filter_id, f.filter_group_id, fd.name FROM " . DB_PREFIX . "filter f LEFT JOIN " . DB_PREFIX . "filter_description fd ON (f.filter_id = fd.filter_id) WHERE f.filter_id IN (" . implode(',', $implode) . ") AND fd.language_id = '" . (int)$this->config->get('config_language_id') . "' ORDER BY f.sort_order, LCASE(fd.name)");
+
+			$filters_by_group = array();
+			foreach ($filter_query->rows as $filter) {
+				$filters_by_group[(int)$filter['filter_group_id']][] = $filter;
+			}
+
 			foreach ($filter_group_query->rows as $filter_group) {
 				$filter_data = array();
 
-				$filter_query = $this->db->query("SELECT DISTINCT f.filter_id, fd.name FROM " . DB_PREFIX . "filter f LEFT JOIN " . DB_PREFIX . "filter_description fd ON (f.filter_id = fd.filter_id) WHERE f.filter_id IN (" . implode(',', $implode) . ") AND f.filter_group_id = '" . (int)$filter_group['filter_group_id'] . "' AND fd.language_id = '" . (int)$this->config->get('config_language_id') . "' ORDER BY f.sort_order, LCASE(fd.name)");
+				$filter_rows = isset($filters_by_group[(int)$filter_group['filter_group_id']]) ? $filters_by_group[(int)$filter_group['filter_group_id']] : array();
 
-				foreach ($filter_query->rows as $filter) {
+				foreach ($filter_rows as $filter) {
 					$filter_data[] = array(
 						'filter_id' => $filter['filter_id'],
 						'name'      => $filter['name']
@@ -98,14 +128,19 @@ class ModelCatalogCategory extends Model {
 		return $filter_group_data;
 	}
 
-	public function getCategoryLayoutId($category_id) {
-		$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "category_to_layout WHERE category_id = '" . (int)$category_id . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "'");
+	// The four layout positions ask for the same entity layout in one request.
+	private $layout_ids = array();
 
-		if ($query->num_rows) {
-			return (int)$query->row['layout_id'];
-		} else {
-			return 0;
+	public function getCategoryLayoutId($category_id) {
+		$key = (int)$this->config->get('config_store_id') . ':' . (int)$category_id;
+
+		if (!array_key_exists($key, $this->layout_ids)) {
+			$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "category_to_layout WHERE category_id = '" . (int)$category_id . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "'");
+
+			$this->layout_ids[$key] = $query->num_rows ? (int)$query->row['layout_id'] : 0;
 		}
+
+		return $this->layout_ids[$key];
 	}
 
 	public function getTotalCategoriesByCategoryId($parent_id = 0) {
@@ -121,7 +156,7 @@ class ModelCatalogCategory extends Model {
 		if ($category_id < 1 || $language_id < 1) { return array(); }
 
 		$query = $this->db->query("SELECT marker.mode, lang.data FROM " . DB_PREFIX . "category_path cp INNER JOIN " . DB_PREFIX . "codecart_purchase_block marker ON (marker.owner_type='category' AND marker.owner_id=cp.path_id AND marker.language_id='0') LEFT JOIN " . DB_PREFIX . "codecart_purchase_block lang ON (lang.owner_type='category' AND lang.owner_id=cp.path_id AND lang.language_id='" . $language_id . "') WHERE cp.category_id='" . $category_id . "' ORDER BY cp.level DESC LIMIT 1");
-		if (!$query->num_rows || (int)$query->row['mode'] === 2 || !isset($query->row['data']) || $query->row['data'] === null) { return array(); }
+		if (!$query->num_rows || (int)$query->row['mode'] === 2 || !isset($query->row['data'])) { return array(); }
 		return \CodeCart\Core\PurchaseBlocks::decode($query->row['data']);
 	}
 

@@ -4,13 +4,19 @@
 
 class ModelCatalogManufacturer extends Model {
 	
+	// The four layout positions ask for the same entity layout in one request.
+	private $layout_ids = array();
+
 	public function getManufacturerLayoutId($manufacturer_id) {
-		$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "manufacturer_to_layout WHERE manufacturer_id = '" . (int)$manufacturer_id . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "'");
-		if ($query->num_rows) {
-			return $query->row['layout_id'];
-		} else {
-			return 0;
+		$key = (int)$this->config->get('config_store_id') . ':' . (int)$manufacturer_id;
+
+		if (!array_key_exists($key, $this->layout_ids)) {
+			$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "manufacturer_to_layout WHERE manufacturer_id = '" . (int)$manufacturer_id . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "'");
+
+			$this->layout_ids[$key] = $query->num_rows ? (int)$query->row['layout_id'] : 0;
 		}
+
+		return $this->layout_ids[$key];
 	}
 	
 	public function getManufacturer($manufacturer_id) {
@@ -89,25 +95,30 @@ class ModelCatalogManufacturer extends Model {
 			return $manufacturer_data;
 		}
 	}
-	public function getManufacturersForSitemap($start = 0, $limit = 10000) {
-		$start = max(0, (int)$start);
-		$limit = max(1, min(10000, (int)$limit));
-		$sql = "SELECT m.manufacturer_id, m.noindex FROM " . DB_PREFIX . "manufacturer m INNER JOIN " . DB_PREFIX . "manufacturer_to_store m2s ON (m.manufacturer_id = m2s.manufacturer_id) WHERE m2s.store_id = '" . (int)$this->config->get('config_store_id') . "'";
-		if ($this->config->get('config_noindex_status')) {
-			$sql .= " AND m.noindex > '0'";
-		}
-		$sql .= " ORDER BY m.manufacturer_id ASC LIMIT " . $start . "," . $limit;
-		$query = $this->db->query($sql);
-		return $query->rows;
-	}
+    private function sitemapManufacturerScope(): string {
+        $store = (int)$this->config->get('config_store_id');
+        $language = (int)$this->config->get('config_language_id');
+        $sql = " FROM " . DB_PREFIX . "manufacturer m INNER JOIN " . DB_PREFIX . "manufacturer_to_store m2s ON (m.manufacturer_id=m2s.manufacturer_id) WHERE m2s.store_id='" . $store . "'";
+        if ($this->config->get('config_noindex_status')) { $sql .= " AND m.noindex > '0'"; }
+        $sql .= " AND EXISTS (SELECT 1 FROM " . DB_PREFIX . "manufacturer_description md WHERE md.manufacturer_id=m.manufacturer_id AND md.language_id='" . $language . "')";
+        $sql .= " AND EXISTS (SELECT 1 FROM " . DB_PREFIX . "product p INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p2s.product_id=p.product_id) INNER JOIN " . DB_PREFIX . "product_description pd ON (pd.product_id=p.product_id AND pd.language_id='" . $language . "') WHERE p.manufacturer_id=m.manufacturer_id AND p.status='1' AND p.date_available<=NOW() AND p2s.store_id='" . $store . "')";
+        return $sql;
+    }
 
-	public function getTotalManufacturersForSitemap() {
-		$sql = "SELECT COUNT(DISTINCT m.manufacturer_id) AS total FROM " . DB_PREFIX . "manufacturer m INNER JOIN " . DB_PREFIX . "manufacturer_to_store m2s ON (m.manufacturer_id = m2s.manufacturer_id) WHERE m2s.store_id = '" . (int)$this->config->get('config_store_id') . "'";
-		if ($this->config->get('config_noindex_status')) {
-			$sql .= " AND m.noindex > '0'";
-		}
-		$query = $this->db->query($sql);
-		return (int)$query->row['total'];
-	}
+    public function getManufacturersForSitemap($start = 0, $limit = 10000) {
+        $start = max(0, (int)$start);
+        $limit = max(1, min(10000, (int)$limit));
+        $sql = "SELECT DISTINCT m.manufacturer_id, m.noindex" . $this->sitemapManufacturerScope();
+        $sql .= " ORDER BY m.manufacturer_id ASC LIMIT " . $start . "," . $limit;
+        $query = $this->db->query($sql);
+        return $query->rows;
+    }
+
+    public function getTotalManufacturersForSitemap() {
+        $sql = "SELECT COUNT(DISTINCT m.manufacturer_id) AS total" . $this->sitemapManufacturerScope();
+        $query = $this->db->query($sql);
+        return (int)$query->row['total'];
+    }
+
 
 }

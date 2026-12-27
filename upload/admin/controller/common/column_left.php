@@ -1,7 +1,7 @@
 <?php
 class ControllerCommonColumnLeft extends Controller {
 	public function index() {
-		if (isset($this->request->get['user_token']) && isset($this->session->data['user_token']) && ($this->request->get['user_token'] == $this->session->data['user_token'])) {
+		if (!$this->registry->get('codecart_mfa_pending') && isset($this->request->get['user_token']) && isset($this->session->data['user_token']) && ($this->request->get['user_token'] == $this->session->data['user_token'])) {
 			$this->load->language('common/column_left');
 
 			// Create a 3 level menu array
@@ -10,7 +10,7 @@ class ControllerCommonColumnLeft extends Controller {
 			// Menu
 			$data['menus'][] = array(
 				'id'       => 'menu-dashboard',
-				'icon'	   => 'fa-dashboard',
+				'icon'	   => 'fa-solid fa-gauge-high',
 				'name'	   => $this->language->get('text_dashboard'),
 				'href'     => $this->url->link('common/dashboard', 'user_token=' . $this->session->data['user_token'], true),
 				'children' => array()
@@ -115,6 +115,10 @@ class ControllerCommonColumnLeft extends Controller {
 				$catalog[] = array('name' => $this->language->get('text_public_document'), 'href' => $this->url->link('catalog/public_document', 'user_token=' . $this->session->data['user_token'], true), 'children' => array());
 			}
 
+			if ($this->user->hasPermission('access', 'catalog/search_query')) {
+				$catalog[] = array('name' => $this->language->get('text_search_query'), 'href' => $this->url->link('catalog/search_query', 'user_token=' . $this->session->data['user_token'], true), 'children' => array());
+			}
+
 			if ($this->user->hasPermission('access', 'catalog/review')) {
 				$catalog[] = array(
 					'name'	   => $this->language->get('text_review'),
@@ -134,7 +138,7 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($catalog) {
 				$data['menus'][] = array(
 					'id'       => 'menu-catalog',
-					'icon'	   => 'fa-tags',
+					'icon'	   => 'fa-solid fa-tags',
 					'name'	   => $this->language->get('text_catalog'),
 					'href'     => '',
 					'children' => $catalog
@@ -178,7 +182,7 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($blog) {
 				$data['menus'][] = array(
 					'id'       => 'menu-blog',
-					'icon'	   => 'fa-newspaper-o',
+					'icon'	   => 'fa-regular fa-newspaper',
 					'name'	   => $this->language->get('text_blog'),
 					'href'     => '',
 					'children' => $blog
@@ -225,7 +229,7 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($marketplace) {
 				$data['menus'][] = array(
 					'id'       => 'menu-extension',
-					'icon'	   => 'fa-puzzle-piece',
+					'icon'	   => 'fa-solid fa-puzzle-piece',
 					'name'	   => $this->language->get('text_extension'),
 					'href'     => '',
 					'children' => $marketplace
@@ -283,10 +287,18 @@ class ControllerCommonColumnLeft extends Controller {
 				);
 			}
 
+			if ($this->user->hasPermission('access', 'design/seo_url')) {
+				$design[] = array(
+					'name'     => $this->language->get('text_seo_diagnostics'),
+					'href'     => $this->url->link('report/seo_diagnostics', 'user_token=' . $this->session->data['user_token'], true),
+					'children' => array()
+				);
+			}
+
 			if ($design) {
 				$data['menus'][] = array(
 					'id'       => 'menu-design',
-					'icon'	   => 'fa-television',
+					'icon'	   => 'fa-solid fa-palette',
 					'name'	   => $this->language->get('text_design'),
 					'href'     => '',
 					'children' => $design
@@ -358,7 +370,7 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($sale) {
 				$data['menus'][] = array(
 					'id'       => 'menu-sale',
-					'icon'	   => 'fa-shopping-cart',
+					'icon'	   => 'fa-solid fa-cart-shopping',
 					'name'	   => $this->language->get('text_sale'),
 					'href'     => '',
 					'children' => $sale
@@ -403,7 +415,7 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($customer) {
 				$data['menus'][] = array(
 					'id'       => 'menu-customer',
-					'icon'	   => 'fa-user',
+					'icon'	   => 'fa-regular fa-user',
 					'name'	   => $this->language->get('text_customer'),
 					'href'     => '',
 					'children' => $customer
@@ -412,6 +424,9 @@ class ControllerCommonColumnLeft extends Controller {
 
 			// Marketing
 			$marketing = array();
+            if ($this->user->hasPermission('access','extension/feed/google_base')) {
+                $marketing[] = array('name'=>'Google Merchant','href'=>$this->url->link('extension/feed/google_base','user_token='.$this->session->data['user_token'],true),'children'=>array());
+            }
 
 			if ($this->user->hasPermission('access', 'marketing/marketing')) {
 				$marketing[] = array(
@@ -444,7 +459,7 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($marketing) {
 				$data['menus'][] = array(
 					'id'       => 'menu-marketing',
-					'icon'	   => 'fa-share-alt',
+					'icon'	   => 'fa-solid fa-share-nodes',
 					'name'	   => $this->language->get('text_marketing'),
 					'href'     => '',
 					'children' => $marketing
@@ -704,7 +719,7 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($maintenance) {
 				$system[] = array(
 					'id'       => 'menu-maintenance',
-					'icon'	   => 'fa-cog',
+					'icon'	   => 'fa-solid fa-screwdriver-wrench',
 					'name'	   => $this->language->get('text_maintenance'),
 					'href'     => '',
 					'children' => $maintenance
@@ -714,7 +729,7 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($system) {
 				$data['menus'][] = array(
 					'id'       => 'menu-system',
-					'icon'	   => 'fa-cog',
+					'icon'	   => 'fa-solid fa-gear',
 					'name'	   => $this->language->get('text_system'),
 					'href'     => '',
 					'children' => $system
@@ -751,49 +766,43 @@ class ControllerCommonColumnLeft extends Controller {
 			if ($report) {
 				$data['menus'][] = array(
 					'id'       => 'menu-report',
-					'icon'	   => 'fa-bar-chart',
+					'icon'	   => 'fa-solid fa-chart-line',
 					'name'	   => $this->language->get('text_reports'),
 					'href'     => '',
 					'children' => $report
 				);
 			}
 
-			// Sidebar product stats
-			$data['product_total'] = 0;
-			$data['enabled_total'] = 0;
-			$data['disabled_total'] = 0;
-			$data['out_of_stock_total'] = 0;
-			$data['complete_status'] = 0;
-			$data['processing_status'] = 0;
-			$data['other_status'] = 0;
-
-			$data['statistics_status'] = false;
-
 			if ($this->user->hasPermission('access', 'catalog/product')) {
+				$args = 'user_token=' . $this->session->data['user_token'];
+				$data['all_products_href'] = $this->url->link('catalog/product', $args, true);
+				$data['product_stats'] = array();
 				try {
 					$this->load->model('catalog/product');
-
 					$stats = $this->model_catalog_product->getSidebarProductStats();
-					$data['product_total'] = $stats['total'];
-					$data['enabled_total'] = $stats['enabled'];
-					$data['disabled_total'] = $stats['disabled'];
-					$data['out_of_stock_total'] = $stats['out_of_stock'];
-
-					if ($data['product_total'] > 0) {
-						$data['complete_status'] = (int)round(($data['enabled_total'] / $data['product_total']) * 100);
-						$data['other_status'] = (int)round(($data['disabled_total'] / $data['product_total']) * 100);
+					$current = ($this->request->get['route'] ?? '') === 'catalog/product' ? ($this->request->get['filter_stats'] ?? '') : '';
+					foreach (array('enabled', 'out_of_stock', 'disabled', 'no_image', 'no_category', 'no_price', 'zero_quantity', 'small_image') as $key) {
+						$total = $key === 'out_of_stock' ? $stats['enabled'] : $stats['total'];
+						$ready = $key !== 'small_image' || $stats['photo_scan_ready'];
+						$data['product_stats'][] = array(
+							'key' => $key,
+							'label' => $this->language->get('text_stats_' . $key),
+							'count' => $stats[$key],
+							'total' => $total,
+							'percent' => $total > 0 ? (int)round(100 * $stats[$key] / $total) : 0,
+							'ready' => $ready,
+							'current' => $current === $key,
+							'href' => $this->url->link('catalog/product', $args . '&filter_stats=' . $key, true)
+						);
 					}
-
-					if ($data['enabled_total'] > 0) {
-						$data['processing_status'] = (int)round(($data['out_of_stock_total'] / $data['enabled_total']) * 100);
+					if ($this->user->hasPermission('modify', 'catalog/product')) {
+						$data['photo_scan_url'] = $this->url->link('catalog/product/photoScan', $args, true);
 					}
-
-					$data['statistics_status'] = true;
 				} catch (\Throwable $e) {
-					// Sidebar statistics are informational only. A legacy/third-party product
-					// model must not make every authenticated admin page return HTTP 500.
+					// A legacy product model or pending upgrade must not take the admin menu offline.
+					$data['product_stats'] = array();
 					if ($this->registry->has('log')) {
-						$this->log->write('Admin sidebar product statistics failure: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ' on line ' . $e->getLine());
+						$this->log->write('Admin sidebar product statistics failure: ' . $e->getMessage());
 					}
 				}
 			}

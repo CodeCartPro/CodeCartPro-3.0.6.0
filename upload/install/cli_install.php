@@ -1,4 +1,14 @@
 <?php
+// Command line only: under a web SAPI argv can be filled from the query string.
+if (PHP_SAPI !== 'cli') {
+	http_response_code(404);
+	exit;
+}
+
+if (PHP_VERSION_ID < 80200 || PHP_VERSION_ID >= 80700) {
+    fwrite(STDERR, "CodeCart PRO requires PHP 8.2, 8.3, 8.4, 8.5 or 8.6.\n");
+    exit(1);
+}
 
 //
 // Command line tool for installing opencart
@@ -207,8 +217,8 @@ function install($options) {
 function check_requirements() {
 	$errors = array();
 
-	if (version_compare(PHP_VERSION, '8.1.0', '<') || version_compare(PHP_VERSION, '8.6.0', '>=')) {
-		$errors[] = 'Use one supported PHP version: 8.1, 8.2, 8.3, 8.4 or 8.5.';
+	if (version_compare(PHP_VERSION, '8.2.0', '<') || version_compare(PHP_VERSION, '8.7.0', '>=')) {
+		$errors[] = 'Use one supported PHP version: 8.2, 8.3, 8.4, 8.5 or 8.6.';
 	}
 
 	if (!ini_get('file_uploads')) {
@@ -277,9 +287,15 @@ function has_tables_with_prefix($db, $prefix) {
 
 function setup_db($data) {
 	$db = new DB($data['db_driver'], htmlspecialchars_decode($data['db_hostname']), htmlspecialchars_decode($data['db_username']), htmlspecialchars_decode($data['db_password']), htmlspecialchars_decode($data['db_database']), $data['db_port']);
+	$db->query("SET SESSION sql_mode = 'NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION'");
 
 	if (has_tables_with_prefix($db, $data['db_prefix'])) {
 		throw new RuntimeException('Refusing to install: the selected database already contains tables using prefix ' . $data['db_prefix'] . '.');
+	}
+
+	$charsetSetup = \CodeCart\Core\DatabaseDefaults::ensureUtf8mb4ForNewInstallation($db);
+	if (in_array($charsetSetup, array('unavailable', 'unsupported_name'), true)) {
+		fwrite(STDERR, 'Warning: database default utf8mb4 was not changed (' . $charsetSetup . '); installed tables use explicit utf8mb4.' . PHP_EOL);
 	}
 
 	$GLOBALS['codecart_cli_db_started'] = true;
@@ -297,6 +313,11 @@ function setup_db($data) {
 			$db->query(\CodeCart\Core\SqlScript::applyPrefix($statement, (string)$data['db_prefix']));
 		}
 
+
+		// This is the initial installation, not a migration of an existing store.
+		$db->query("INSERT INTO `" . $data['db_prefix'] . "setting` (`store_id`, `code`, `key`, `value`, `serialized`) SELECT 0, 'codecart_extension_install', CONCAT('installed_at_', `type`, '_', `code`), NOW(), 0 FROM `" . $data['db_prefix'] . "extension`");
+		// Baseline dates are recorded only when this clean CLI installer runs.
+		$db->query("INSERT INTO `" . $data['db_prefix'] . "setting` (store_id, code, `key`, `value`, serialized) SELECT 0, 'codecart_extension_install', CONCAT('installed_at_', `type`, '_', `code`), NOW(), 0 FROM `" . $data['db_prefix'] . "extension` WHERE `type` IN ('advertise','analytics','captcha','currency','dashboard','feed','fraud','menu','module','payment','report','shipping','theme','total')");
 		$db->query("SET CHARACTER SET utf8mb4");
 
 		$db->query("SET collation_connection = 'utf8mb4_unicode_ci'");
@@ -333,6 +354,12 @@ function setup_db($data) {
 		$db->query("DELETE FROM `" . $data['db_prefix'] . "setting` WHERE `key` = 'codecart_db_modernization_required'");
 		$db->query("INSERT INTO `" . $data['db_prefix'] . "setting` SET store_id = '0', code = 'codecart_core', `key` = 'codecart_db_modernization_required', value = '0', serialized = '0'");
 
+		require_once(DIR_SYSTEM . 'library/codecart/migration.php');
+		require_once DIR_SYSTEM . 'library/codecart/src/OrderReadState.php';
+		\CodeCart\Core\OrderReadState::install($db, (string)$data['db_prefix']);
+		$db->query("UPDATE `" . $data['db_prefix'] . "setting` SET `value` = '" . $db->escape(\CodeCart\Migration::VERSION) . "' WHERE store_id = '0' AND `key` = 'codecart_core_schema_version'");
+		$db->query("UPDATE `" . $data['db_prefix'] . "setting` SET `value` = '" . $db->escape(\CodeCart\Migration::PRESENTATION_SCHEMA_VERSION) . "' WHERE store_id = '0' AND `key` = 'codecart_presentation_schema_version'");
+
 		// Grant the Administrator group access to every controller shipped with this build.
 		// CLI installs must have the same permissions as the web installer.
 		$admin_root = DIR_OPENCART . 'admin/controller/';
@@ -361,6 +388,7 @@ function rollback_cli_database($data) {
 	if (!isset($data['db_prefix']) || !preg_match('/^[A-Za-z0-9_]*$/', (string)$data['db_prefix'])) { return; }
 	try {
 		$db = new DB($data['db_driver'], htmlspecialchars_decode($data['db_hostname']), htmlspecialchars_decode($data['db_username']), htmlspecialchars_decode($data['db_password']), htmlspecialchars_decode($data['db_database']), $data['db_port']);
+		$db->query("SET SESSION sql_mode = 'NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION'");
 		$query = $db->query('SHOW TABLES');
 		$tables = array();
 		foreach ($query->rows as $row) {
@@ -486,20 +514,25 @@ function finalize_cli_public_storage($storage) {
 	@file_put_contents($public . 'index.html', '', LOCK_EX);
 }
 
+/** Escape a value for a single-quoted PHP string literal. */
+function php_string($value) {
+	return strtr((string)$value, array('\\' => '\\\\', "'" => "\\'"));
+}
+
 function write_config_files($options, $storage) {
 	$storage = rtrim(str_replace('\\', '/', (string)$storage), '/') . '/';
 	$output  = '<?php' . "\n";
 	$output .= '// HTTP' . "\n";
-	$output .= 'define(\'HTTP_SERVER\', \'' . addslashes($options['http_server']) . '\');' . "\n";
+	$output .= 'define(\'HTTP_SERVER\', \'' . php_string($options['http_server']) . '\');' . "\n";
 
 	$output .= '// HTTPS' . "\n";
-	$output .= 'define(\'HTTPS_SERVER\', \'' . addslashes($options['http_server']) . '\');' . "\n";
+	$output .= 'define(\'HTTPS_SERVER\', \'' . php_string($options['http_server']) . '\');' . "\n";
 
 	$output .= '// DIR' . "\n";
-	$output .= 'define(\'DIR_APPLICATION\', \'' . addslashes(DIR_OPENCART) . 'catalog/\');' . "\n";
-	$output .= 'define(\'DIR_SYSTEM\', \'' . addslashes(DIR_OPENCART) . 'system/\');' . "\n";
-	$output .= 'define(\'DIR_IMAGE\', \'' . addslashes(DIR_OPENCART) . 'image/\');' . "\n";
-	$output .= 'define(\'DIR_STORAGE\', \'' . addslashes($storage) . '\');' . "\n";			
+	$output .= 'define(\'DIR_APPLICATION\', \'' . php_string(DIR_OPENCART) . 'catalog/\');' . "\n";
+	$output .= 'define(\'DIR_SYSTEM\', \'' . php_string(DIR_OPENCART) . 'system/\');' . "\n";
+	$output .= 'define(\'DIR_IMAGE\', \'' . php_string(DIR_OPENCART) . 'image/\');' . "\n";
+	$output .= 'define(\'DIR_STORAGE\', \'' . php_string($storage) . '\');' . "\n";			
 	$output .= 'define(\'DIR_LANGUAGE\', DIR_APPLICATION . \'language/\');' . "\n";
 	$output .= 'define(\'DIR_TEMPLATE\', DIR_APPLICATION . \'view/theme/\');' . "\n";
 	$output .= 'define(\'DIR_CONFIG\', DIR_SYSTEM . \'config/\');' . "\n";
@@ -511,32 +544,32 @@ function write_config_files($options, $storage) {
 	$output .= 'define(\'DIR_UPLOAD\', DIR_STORAGE . \'upload/\');' . "\n\n";
 
 	$output .= '// DB' . "\n";
-	$output .= 'define(\'DB_DRIVER\', \'' . addslashes($options['db_driver']) . '\');' . "\n";
-	$output .= 'define(\'DB_HOSTNAME\', \'' . addslashes($options['db_hostname']) . '\');' . "\n";
-	$output .= 'define(\'DB_USERNAME\', \'' . addslashes($options['db_username']) . '\');' . "\n";
-	$output .= 'define(\'DB_PASSWORD\', \'' . addslashes($options['db_password']) . '\');' . "\n";
-	$output .= 'define(\'DB_DATABASE\', \'' . addslashes($options['db_database']) . '\');' . "\n";
-	$output .= 'define(\'DB_PREFIX\', \'' . addslashes($options['db_prefix']) . '\');' . "\n";
-	$output .= 'define(\'DB_PORT\', \'' . addslashes($options['db_port']) . '\');' . "\n";
+	$output .= 'define(\'DB_DRIVER\', \'' . php_string($options['db_driver']) . '\');' . "\n";
+	$output .= 'define(\'DB_HOSTNAME\', \'' . php_string($options['db_hostname']) . '\');' . "\n";
+	$output .= 'define(\'DB_USERNAME\', \'' . php_string($options['db_username']) . '\');' . "\n";
+	$output .= 'define(\'DB_PASSWORD\', \'' . php_string($options['db_password']) . '\');' . "\n";
+	$output .= 'define(\'DB_DATABASE\', \'' . php_string($options['db_database']) . '\');' . "\n";
+	$output .= 'define(\'DB_PREFIX\', \'' . php_string($options['db_prefix']) . '\');' . "\n";
+	$output .= 'define(\'DB_PORT\', \'' . php_string($options['db_port']) . '\');' . "\n";
 
 
 	atomic_write_file(DIR_OPENCART . 'config.php', $output);
 
 	$output  = '<?php' . "\n";
 	$output .= '// HTTP' . "\n";
-	$output .= 'define(\'HTTP_SERVER\', \'' . addslashes($options['http_server']) . 'admin/\');' . "\n";
-	$output .= 'define(\'HTTP_CATALOG\', \'' . addslashes($options['http_server']) . '\');' . "\n";
+	$output .= 'define(\'HTTP_SERVER\', \'' . php_string($options['http_server']) . 'admin/\');' . "\n";
+	$output .= 'define(\'HTTP_CATALOG\', \'' . php_string($options['http_server']) . '\');' . "\n";
 
 	$output .= '// HTTPS' . "\n";
-	$output .= 'define(\'HTTPS_SERVER\', \'' . addslashes($options['http_server']) . 'admin/\');' . "\n";
-	$output .= 'define(\'HTTPS_CATALOG\', \'' . addslashes($options['http_server']) . '\');' . "\n";
+	$output .= 'define(\'HTTPS_SERVER\', \'' . php_string($options['http_server']) . 'admin/\');' . "\n";
+	$output .= 'define(\'HTTPS_CATALOG\', \'' . php_string($options['http_server']) . '\');' . "\n";
 
 	$output .= '// DIR' . "\n";
-	$output .= 'define(\'DIR_APPLICATION\', \'' . addslashes(DIR_OPENCART) . 'admin/\');' . "\n";
-	$output .= 'define(\'DIR_SYSTEM\', \'' . addslashes(DIR_OPENCART) . 'system/\');' . "\n";
-	$output .= 'define(\'DIR_IMAGE\', \'' . addslashes(DIR_OPENCART) . 'image/\');' . "\n";	
-	$output .= 'define(\'DIR_STORAGE\', \'' . addslashes($storage) . '\');' . "\n";
-	$output .= 'define(\'DIR_CATALOG\', \'' . addslashes(DIR_OPENCART) . 'catalog/\');' . "\n";
+	$output .= 'define(\'DIR_APPLICATION\', \'' . php_string(DIR_OPENCART) . 'admin/\');' . "\n";
+	$output .= 'define(\'DIR_SYSTEM\', \'' . php_string(DIR_OPENCART) . 'system/\');' . "\n";
+	$output .= 'define(\'DIR_IMAGE\', \'' . php_string(DIR_OPENCART) . 'image/\');' . "\n";	
+	$output .= 'define(\'DIR_STORAGE\', \'' . php_string($storage) . '\');' . "\n";
+	$output .= 'define(\'DIR_CATALOG\', \'' . php_string(DIR_OPENCART) . 'catalog/\');' . "\n";
 	$output .= 'define(\'DIR_LANGUAGE\', DIR_APPLICATION . \'language/\');' . "\n";
 	$output .= 'define(\'DIR_TEMPLATE\', DIR_APPLICATION . \'view/template/\');' . "\n";
 	$output .= 'define(\'DIR_CONFIG\', DIR_SYSTEM . \'config/\');' . "\n";
@@ -548,13 +581,13 @@ function write_config_files($options, $storage) {
 	$output .= 'define(\'DIR_UPLOAD\', DIR_STORAGE . \'upload/\');' . "\n\n";
 
 	$output .= '// DB' . "\n";
-	$output .= 'define(\'DB_DRIVER\', \'' . addslashes($options['db_driver']) . '\');' . "\n";
-	$output .= 'define(\'DB_HOSTNAME\', \'' . addslashes($options['db_hostname']) . '\');' . "\n";
-	$output .= 'define(\'DB_USERNAME\', \'' . addslashes($options['db_username']) . '\');' . "\n";
-	$output .= 'define(\'DB_PASSWORD\', \'' . addslashes($options['db_password']) . '\');' . "\n";
-	$output .= 'define(\'DB_DATABASE\', \'' . addslashes($options['db_database']) . '\');' . "\n";
-	$output .= 'define(\'DB_PREFIX\', \'' . addslashes($options['db_prefix']) . '\');' . "\n";
-	$output .= 'define(\'DB_PORT\', \'' . addslashes($options['db_port']) . '\');' . "\n";
+	$output .= 'define(\'DB_DRIVER\', \'' . php_string($options['db_driver']) . '\');' . "\n";
+	$output .= 'define(\'DB_HOSTNAME\', \'' . php_string($options['db_hostname']) . '\');' . "\n";
+	$output .= 'define(\'DB_USERNAME\', \'' . php_string($options['db_username']) . '\');' . "\n";
+	$output .= 'define(\'DB_PASSWORD\', \'' . php_string($options['db_password']) . '\');' . "\n";
+	$output .= 'define(\'DB_DATABASE\', \'' . php_string($options['db_database']) . '\');' . "\n";
+	$output .= 'define(\'DB_PREFIX\', \'' . php_string($options['db_prefix']) . '\');' . "\n";
+	$output .= 'define(\'DB_PORT\', \'' . php_string($options['db_port']) . '\');' . "\n";
 
 	$output .= '// OpenCart API' . "\n";
 	$output .= 'define(\'OPENCART_SERVER\', \'https://www.opencart.com/\');' . "\n";
@@ -635,7 +668,7 @@ case "install":
 			define('HTTP_OPENCART', $options['http_server']);
 		}
 		install($options);
-		echo "SUCCESS! Opencart successfully installed on your server\n";
+		echo "SUCCESS! CodeCart successfully installed on your server\n";
 		echo "Store link: " . $options['http_server'] . "\n";
 		echo "Admin link: " . $options['http_server'] . "admin/\n\n";
 	} catch (Throwable $e) {

@@ -20,10 +20,7 @@ class ControllerProductCategory extends Controller {
         $disallow_params = array();
 
         if ($this->config->get('config_noindex_disallow_params')) {
-            $params = explode ("\r\n", $this->config->get('config_noindex_disallow_params'));
-            if(!empty($params)) {
-                $disallow_params = $params;
-            }
+            $disallow_params = explode("\r\n", $this->config->get('config_noindex_disallow_params'));
         }
 
 		if (isset($this->request->get['filter'])) {
@@ -50,8 +47,10 @@ class ControllerProductCategory extends Controller {
 			$order = 'ASC';
 		}
 
-		if (isset($this->request->get['page'])) {
-			$page = (int)$this->request->get['page'];
+		$rawPage=$this->request->get['page']??null;
+        if ($rawPage!==null) { $this->request->get['page']=\CodeCart\Core\SeoPolicy::pageNumber($rawPage); }
+        if (isset($this->request->get['page'])) {
+			$page = \CodeCart\Core\SeoPolicy::pageNumber($this->request->get['page']);
 		} else {
 			$page = 1;
 		}
@@ -72,9 +71,8 @@ class ControllerProductCategory extends Controller {
 			'href' => $this->url->link('common/home')
 		);
 
+		$url = '';
 		if (isset($this->request->get['path'])) {
-			$url = '';
-
 			if (isset($this->request->get['sort'])) {
 				$url .= '&sort=' . $this->request->get['sort'];
 			}
@@ -93,6 +91,11 @@ class ControllerProductCategory extends Controller {
 
 			$category_id = (int)array_pop($parts);
 
+			$path_categories = array();
+			foreach ($this->model_catalog_category->getCategoriesByIds($parts) as $path_category) {
+				$path_categories[(int)$path_category['category_id']] = $path_category;
+			}
+
 			foreach ($parts as $path_id) {
 				if (!$path) {
 					$path = (int)$path_id;
@@ -100,7 +103,7 @@ class ControllerProductCategory extends Controller {
 					$path .= '_' . (int)$path_id;
 				}
 
-				$category_info = $this->model_catalog_category->getCategory($path_id);
+				$category_info = isset($path_categories[(int)$path_id]) ? $path_categories[(int)$path_id] : array();
 
 				if ($category_info) {
 					$data['breadcrumbs'][] = array(
@@ -138,6 +141,7 @@ class ControllerProductCategory extends Controller {
 			$this->document->setKeywords($category_info['meta_keyword']);
 
 			$data['text_compare'] = sprintf($this->language->get('text_compare'), (isset($this->session->data['compare']) ? count($this->session->data['compare']) : 0));
+			$data['compare'] = $this->url->link('product/compare');
 
 			// Set the last category breadcrumb
 			$data['breadcrumbs'][] = array(
@@ -149,6 +153,12 @@ class ControllerProductCategory extends Controller {
 			$data['thumb_height'] = (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_category_height');
 			if ($category_info['image']) {
 				$data['thumb'] = $this->model_tool_image->resize($category_info['image'], $data['thumb_width'], $data['thumb_height']);
+				if (in_array($this->config->get('config_theme'), array('codecart', 'default'), true)) {
+					$intro_width = max(760, $data['thumb_width']);
+					$intro_height = max(560, $data['thumb_height']);
+					$data['category_intro_size'] = $this->model_tool_image->getDisplaySize($category_info['image'], $intro_width, $intro_height, true);
+					$data['category_intro_thumb'] = $this->model_tool_image->resizeContain($category_info['image'], $intro_width, $intro_height, 1);
+				}
 				$og_width = max(300, (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_popup_width'));
 				$og_height = max(300, (int)$this->config->get('theme_' . $this->config->get('config_theme') . '_image_popup_height'));
 				$this->document->setOgImage($this->model_tool_image->resize($category_info['image'], $og_width, $og_height));
@@ -196,7 +206,8 @@ class ControllerProductCategory extends Controller {
 
 			$data['products'] = array();
 
-			$filter_data = array(
+			$limit=max(1,min(10000,(int)$limit));
+        $filter_data = array(
 				'filter_category_id'  => $category_id,
 				'filter_sub_category' => true,
 				'filter_filter'       => $filter,
@@ -207,14 +218,15 @@ class ControllerProductCategory extends Controller {
 			);
 
 			$product_total = $this->model_catalog_product->getTotalProducts($filter_data);
+        if ((new \CodeCart\Core\SeoPolicy($this->registry))->handlePagination('product/category',$rawPage,(int)$product_total,(int)$limit)) { return; }
 
 			$results = $this->model_catalog_product->getProducts($filter_data);
 
 			$card_attributes = array();
-			$card_mode = (string)$this->config->get('theme_default_product_card_content');
-			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'attributes';
-			$card_attribute_limit = max(1, min(10, (int)$this->config->get('theme_default_product_card_attribute_limit')));
-			if (!$this->config->get('theme_default_product_card_attribute_limit')) { $card_attribute_limit = 3; }
+			$card_theme = 'theme_' . $this->config->get('config_theme') . '_';
+			$card_mode = (string)$this->config->get($card_theme . 'product_card_content');
+			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'both';
+			$card_attribute_limit = $this->config->get($card_theme . 'product_card_attribute_limit') ? max(1, min(10, (int)$this->config->get($card_theme . 'product_card_attribute_limit'))) : 4;
 			if (in_array($data['card_content'], array('attributes','both'), true) && $results) {
 				$product_ids = array();
 				foreach ($results as $card_product) { $product_ids[] = (int)$card_product['product_id']; }
@@ -223,9 +235,9 @@ class ControllerProductCategory extends Controller {
 
 			foreach ($results as $result) {
 				if ($result['image']) {
-					$image = $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : $this->model_tool_image->resize($result['image'], $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')));
 				} else {
-					$image = $this->model_tool_image->resize('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height'));
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : $this->model_tool_image->resize('no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')));
 				}
 
 				if ($this->customer->isLogged() || !$this->config->get('config_customer_price')) {
@@ -244,13 +256,8 @@ class ControllerProductCategory extends Controller {
 
 				$tax = \CodeCart\Core\TaxDisplay::secondary($this->registry, $tax_price, (int)$result['tax_class_id'], isset($result['tax_display_mode']) ? $result['tax_display_mode'] : 'inherit');
 
-				if ($this->config->get('config_review_status')) {
-					$rating = (int)$result['rating'];
-				} else {
-					$rating = false;
-				}
-
 				$data['products'][] = array(
+                    'image_size' => $this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductImageSize(!empty($result['image']) ? $result['image'] : 'no_image.webp', $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_width'), $this->config->get('theme_' . $this->config->get('config_theme') . '_image_product_height')) : array(),
 					'product_id'   => $result['product_id'],
 					'attributes'   => isset($card_attributes[(int)$result['product_id']]) ? $card_attributes[(int)$result['product_id']] : array(),
 					'can_buy'      => (int)$result['quantity'] > 0,
@@ -466,6 +473,7 @@ class ControllerProductCategory extends Controller {
 			$this->load->language('common/internal_links');
 			$data['text_internal_links'] = $this->language->get('text_internal_links');
 			$data['internal_links'] = (new \CodeCart\Core\InternalLinking($this->registry))->category((int)$category_id, 8);
+			$data['description'] = \CodeCart\Core\ContextualLinking::forPage($this->registry,'category',(int)$category_id,(string)$data['description']);
 
 			$data['sort'] = $sort;
 			$data['order'] = $order;
@@ -477,6 +485,7 @@ class ControllerProductCategory extends Controller {
 			$data['column_right'] = $this->load->controller('common/column_right');
 			$data['content_top'] = $this->load->controller('common/content_top');
 			$data['content_bottom'] = $this->load->controller('common/content_bottom');
+			$data['internal_links'] = \CodeCart\Core\InternalLinking::excludeRendered($this->registry,$data['internal_links'],array_merge($data['products'],$data['categories']));
 			$data['footer'] = $this->load->controller('common/footer');
 			$data['header'] = $this->load->controller('common/header');
 

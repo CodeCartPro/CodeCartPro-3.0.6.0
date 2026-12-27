@@ -122,7 +122,7 @@ class ControllerExtensionCaptchaBasic extends Controller {
         $duration = isset($this->request->post['duration']) ? (int)$this->request->post['duration'] : 0;
         $steps = isset($this->request->post['steps']) ? (int)$this->request->post['steps'] : 0;
 
-        if (!$challenge || empty($challenge['nonce']) || $nonce === '' || !hash_equals((string)$challenge['nonce'], $nonce) || (int)$challenge['expires'] < time()) {
+        if (!$challenge || empty($challenge['nonce']) || !hash_equals((string)$challenge['nonce'], $nonce) || (int)$challenge['expires'] < time()) {
             return $this->json($json, 400);
         }
         if ($honeypotValue !== '') {
@@ -133,7 +133,6 @@ class ControllerExtensionCaptchaBasic extends Controller {
         $ageMs = (int)round((microtime(true) - (float)$challenge['created_at']) * 1000);
         $minimum = $this->minAgeMs();
         if ($ageMs < $minimum) {
-            $json['fallback'] = false;
             $json['message'] = $this->language->get('error_too_fast');
             return $this->json($json, 429);
         }
@@ -244,7 +243,7 @@ class ControllerExtensionCaptchaBasic extends Controller {
         $nonce = isset($this->request->get['nonce']) ? (string)$this->request->get['nonce'] : '';
         $challenge = $nonce !== '' ? $this->getChallenge($nonce) : array();
 
-        if (!$challenge || empty($challenge['nonce']) || $nonce === '' || !hash_equals((string)$challenge['nonce'], $nonce) || (int)$challenge['expires'] < time()) {
+        if (!$challenge || empty($challenge['nonce']) || !hash_equals((string)$challenge['nonce'], $nonce) || (int)$challenge['expires'] < time()) {
             $this->response->setStatusCode(404);
             $this->response->setOutput('');
             return;
@@ -495,7 +494,6 @@ class ControllerExtensionCaptchaBasic extends Controller {
     private function json(array $data, $status) {
         $status = (int)$status;
         if ($status !== 200) {
-            $reasons = array(400 => 'Bad Request', 429 => 'Too Many Requests');
             $this->response->setStatusCode($status);
         }
         $this->response->addHeader('Content-Type: application/json; charset=utf-8');
@@ -571,7 +569,6 @@ class ControllerExtensionCaptchaBasic extends Controller {
         ob_start();
         $ok = @imagewebp($image, null, 84);
         $binary = (string)ob_get_clean();
-        if (PHP_VERSION_ID < 80500 && function_exists('imagedestroy')) { imagedestroy($image); }
         return $ok && $binary !== '' ? $binary : '';
     }
 
@@ -595,11 +592,9 @@ class ControllerExtensionCaptchaBasic extends Controller {
             $rw = imagesx($rotated);
             $rh = imagesy($rotated);
             imagecopy($image, $rotated, $cx - (int)($rw / 2), $cy - (int)($rh / 2), 0, 0, $rw, $rh);
-            if (PHP_VERSION_ID < 80500 && function_exists('imagedestroy')) { imagedestroy($rotated); }
         } else {
             $this->drawCaptchaIcon($image, $key, $cx, $cy, $color);
         }
-        if (PHP_VERSION_ID < 80500 && function_exists('imagedestroy')) { imagedestroy($layer); }
     }
 
     private function drawCaptchaIcon($image, $key, $cx, $cy, $color) {
@@ -653,11 +648,9 @@ class ControllerExtensionCaptchaBasic extends Controller {
                                 }
                             }
 
-                            if (PHP_VERSION_ID < 80500 && function_exists('imagedestroy')) { imagedestroy($mask); }
                             return;
                         }
 
-                        if (PHP_VERSION_ID < 80500 && function_exists('imagedestroy')) { imagedestroy($mask); }
                     }
                 }
             }
@@ -686,8 +679,7 @@ class ControllerExtensionCaptchaBasic extends Controller {
                 break;
             case 'home':
                 $homePoints = array($cx - 17,$cy - 1,$cx,$cy - 16,$cx + 17,$cy - 1);
-                if (PHP_VERSION_ID >= 80500) { imagepolygon($image, $homePoints, $color); }
-                else { imagepolygon($image, $homePoints, 3, $color); }
+                imagepolygon($image, $homePoints, $color);
                 imagerectangle($image, $cx - 12, $cy - 1, $cx + 12, $cy + 14, $color);
                 imagerectangle($image, $cx - 4, $cy + 5, $cx + 4, $cy + 14, $color);
                 break;
@@ -732,8 +724,7 @@ class ControllerExtensionCaptchaBasic extends Controller {
                     $radius = ($i % 2 === 0) ? 16 : 7;
                     $points[] = (int)round($cx + cos($angle) * $radius); $points[] = (int)round($cy + sin($angle) * $radius);
                 }
-                if (PHP_VERSION_ID >= 80500) { imagepolygon($image, $points, $color); }
-                else { imagepolygon($image, $points, 10, $color); }
+                imagepolygon($image, $points, $color);
                 break;
         }
         imagesetthickness($image, 1);

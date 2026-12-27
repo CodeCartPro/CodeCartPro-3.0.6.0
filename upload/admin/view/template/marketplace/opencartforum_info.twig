@@ -117,21 +117,13 @@ function next(url, element, i) {
 			}
 		},
 		error: function(xhr, ajaxOptions, thrownError) {
-			alert(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+			CodeCartAdmin.ajaxError(xhr, thrownError);
 		}
 	});
 }
 //--></script> 
   <script type="text/javascript"><!--
-$(document).ready(function() {
-	$('.thumbnails').magnificPopup({
-		type:'image',
-		delegate: 'a',
-		gallery: {
-			enabled:true
-		}
-	});
-});
+// Remote marketplace is disabled in Core. Keep direct image links usable.
 //--></script> 
 </div>
 {{ footer }} 

@@ -292,14 +292,15 @@ class ControllerToolUpload extends Controller {
 			$mask = basename($upload_info['name']);
 
 			if (file_exists($file) && filesize($file) > 0) {
-				$this->response->addheader('Pragma: public');
+				$this->response->addHeader('Cache-Control: private, no-store');
+				$this->response->addheader('Pragma: no-cache');
 				$this->response->addheader('Expires: 0');
 				$this->response->addheader('Content-Description: File Transfer');
 				$this->response->addheader('Content-Type: application/octet-stream');
 				$this->response->addheader('Content-Disposition: attachment; filename="' . ($mask ? $mask : basename($file)) . '"');
 				$this->response->addheader('Content-Transfer-Encoding: binary');
 
-				$this->response->setOutput(file_get_contents($file, FILE_USE_INCLUDE_PATH, null));
+				$this->response->setOutput(file_get_contents($file, true));
 			} else {
 				$this->session->data['error'] = $this->language->get('error_file');
 

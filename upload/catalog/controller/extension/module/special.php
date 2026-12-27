@@ -38,21 +38,25 @@ class ControllerExtensionModuleSpecial extends Controller {
 		$data['loop'] = !isset($setting['loop']) || !empty($setting['loop']) ? 1 : 0;
 		$data['carousel_step'] = (isset($setting['carousel_step']) && $setting['carousel_step'] === 'page') ? 'page' : 'item';
 
+		$candidateLimit = \CodeCart\Core\InternalLinking::candidateLimit($this->registry,$limit);
 		$filter_data = array(
 			'sort'  => 'pd.name',
 			'order' => 'ASC',
 			'start' => 0,
-			'limit' => $limit
+			'limit' => $candidateLimit
 		);
 
-		$results = $this->model_catalog_product->getProductSpecials($filter_data);
+		$ids = (new \CodeCart\Core\RelationLayer($this->registry))->contextualCollectionIds('special',(array)($this->request->get??array()),$candidateLimit);
+        $results = $ids===null ? $this->model_catalog_product->getProductSpecials($filter_data) : $this->model_catalog_product->getProductCardsByIds($ids);
+
+		$results = \CodeCart\Core\InternalLinking::selectAutomaticCards($this->registry,$results,$limit,'product');
 
 		if ($results) {
 			$card_attributes = array();
-			$card_mode = (string)$this->config->get('theme_default_product_card_content');
-			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'attributes';
-			$card_attribute_limit = max(1, min(10, (int)$this->config->get('theme_default_product_card_attribute_limit')));
-			if (!$this->config->get('theme_default_product_card_attribute_limit')) { $card_attribute_limit = 3; }
+			$card_theme = 'theme_' . $this->config->get('config_theme') . '_';
+			$card_mode = (string)$this->config->get($card_theme . 'product_card_content');
+			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'both';
+			$card_attribute_limit = $this->config->get($card_theme . 'product_card_attribute_limit') ? max(1, min(10, (int)$this->config->get($card_theme . 'product_card_attribute_limit'))) : 4;
 			if (in_array($data['card_content'], array('attributes','both'), true)) {
 				$product_ids = array();
 				foreach ($results as $card_product) { $product_ids[] = (int)$card_product['product_id']; }
@@ -63,9 +67,9 @@ class ControllerExtensionModuleSpecial extends Controller {
 
 			foreach ($results as $result) {
 				if ($result['image']) {
-					$image = $this->model_tool_image->resize($result['image'], $width, $height);
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($result['image'], $width, $height) : $this->model_tool_image->resize($result['image'], $width, $height));
 				} else {
-					$image = $this->model_tool_image->resize('no_image.webp', $width, $height);
+					$image = ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage('no_image.webp', $width, $height) : $this->model_tool_image->resize('no_image.webp', $width, $height));
 				}
 
 				if ($this->customer->isLogged() || !$this->config->get('config_customer_price')) {
@@ -91,6 +95,7 @@ class ControllerExtensionModuleSpecial extends Controller {
 				}
 
 				$data['products'][] = array(
+                    'image_size' => $this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductImageSize(!empty($result['image']) ? $result['image'] : 'no_image.webp', $width, $height) : array(),
 					'product_id'  => $result['product_id'],
 					'attributes'  => isset($card_attributes[(int)$result['product_id']]) ? $card_attributes[(int)$result['product_id']] : array(),
 					'can_buy'     => (int)$result['quantity'] > 0,
@@ -108,8 +113,10 @@ class ControllerExtensionModuleSpecial extends Controller {
 			}
 
 			$this->document->addStyle('catalog/view/javascript/codecart/modules/native-modules.css?v=3.0.6.0-9');
-		$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-7', 'footer');
-		return $this->load->view('extension/module/special', $data);
+		$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-8', 'footer');
+		$html = $this->load->view('extension/module/special', $data);
+        if (trim((string)$html)!=='') { \CodeCart\Core\InternalLinking::rememberCards($this->registry,$data['products']); }
+        return $html;
 		}
 	}
 }

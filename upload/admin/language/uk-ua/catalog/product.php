@@ -6,6 +6,8 @@ $_['heading_title']          = 'Товари';
 // Text
 $_['text_success']           = 'Налаштування змінені';
 $_['text_list']              = 'Список товарів';
+$_['button_copy_and_edit'] = 'Копіювати й відкрити';
+$_['text_products_per_page'] = 'На сторінці';
 $_['text_add']               = 'Додати';
 $_['text_edit']              = 'Редагування';
 $_['text_filter']            = 'Фільтр';
@@ -31,7 +33,7 @@ $_['column_price']           = 'Ціна';
 $_['column_quantity']        = 'Кількість';
 $_['column_status']          = 'Статус';
 $_['column_noindex']         = 'Індексація';
-$_['column_action']          = 'Дія';
+$_['column_action'] = 'Дії';
 
 // Entry
 $_['entry_name']             = 'Назва товару';
@@ -128,6 +130,7 @@ $_['entry_sticker']          = 'Промо стікери';
 $_['text_benefits']          = 'Переваги';
 
 // Error
+$_['error_copy_product'] = 'Не вдалося скопіювати товар. Перевірте, чи оригінал ще існує.';
 $_['error_warning']          = 'Уважно перевірте форму на помилки';
 $_['error_permission']       = 'У вас недостатньо прав для внесення змін';
 $_['error_name']             = 'Назва має містити від 3 до 255 символів';
@@ -167,7 +170,7 @@ $_['button_extra_tab_hidden'] = 'Приховати додаткову вкла�
 $_['text_extra_tab_bulk_global_success'] = 'Для %s вибраних товарів увімкнено використання загальної додаткової вкладки.';
 $_['text_extra_tab_bulk_hidden_success'] = 'Для %s вибраних товарів додаткову вкладку приховано.';
 
-// CodeCart PRO RC86: compatibility-safe product taxonomy shortcuts.
+// CodeCart PRO compatibility-safe product taxonomy shortcuts.
 $_['text_attribute_quick_tools'] = 'Швидка робота з характеристиками';
 $_['help_attribute_quick_tools'] = 'Створіть або відкрийте штатний довідник у новій вкладці, потім додайте характеристику до товару через стандартне автодоповнення. Збереження товару залишається штатним.';
 $_['button_attribute_create'] = 'Створити характеристику';
@@ -186,7 +189,7 @@ $_['text_tax_display_gross_net'] = "Ціна з ПДВ + без ПДВ";
 $_['text_tax_display_gross_tax'] = "Ціна з ПДВ + сума ПДВ";
 $_['text_tax_display_net_gross'] = "Ціна без ПДВ + з ПДВ";
 
-// CodeCart PRO RC86: inherited purchase-area information blocks.
+// CodeCart PRO inherited purchase-area information blocks.
 $_['tab_purchase_blocks'] = 'Контентні блоки';
 $_['entry_purchase_block_mode'] = 'Контентні блоки';
 $_['text_purchase_block_inherit'] = 'Успадковувати від головної/батьківської категорії';
@@ -270,3 +273,55 @@ $_['entry_public_document'] = 'Публічні документи';
 $_['help_public_document'] = 'Оберіть уже завантажені документи за назвою. Це безкоштовні файли, не цифрові товари.';
 $_['text_manage_public_documents'] = 'Керувати документами';
 $_['text_unlink_public_document'] = 'Прибрати зв’язок із документом';
+$_['button_quick_price_edit'] = 'Змінити ціну';
+$_['button_quick_price_save'] = 'Зберегти ціну';
+$_['button_quick_price_cancel'] = 'Скасувати';
+$_['text_quick_price_saved'] = 'Ціну збережено.';
+$_['error_quick_price_load'] = 'Не вдалося завантажити ціну.';
+$_['error_quick_price_save'] = 'Не вдалося зберегти ціну.';
+$_['error_quick_price_value'] = 'Укажіть коректну ціну від нуля, до 4 знаків після коми.';
+$_['error_quick_price_disabled'] = 'Швидке редагування цін вимкнено.';
+$_['error_quick_price_request'] = 'Некоректний запит зміни ціни.';
+$_['error_quick_price_not_found'] = 'Товар не знайдено.';
+$_['text_quick_on'] = 'Увімк';
+$_['text_quick_off'] = 'Вимк';
+$_['text_quick_status_tooltip'] = 'Увімкнути або вимкнути товар на вітрині';
+$_['text_quick_index_tooltip'] = 'Дозволити або заборонити індексацію товару пошуковими системами';
+$_['text_quick_quantity_edit'] = 'Змінити кількість товару';
+$_['error_quick_quantity_value'] = 'Укажіть цілу кількість від 0 до 2 147 483 647.';
+$_['error_quick_field_value'] = 'Недопустиме значення поля товару.';
+$_['error_quick_field_conflict'] = 'Товар уже змінено іншою дією. Оновіть сторінку та повторіть.';
+$_['button_bulk_edit'] = 'Масова зміна';
+$_['button_bulk_undo'] = 'Скасувати останню масову зміну';
+$_['button_bulk_apply'] = 'Застосувати до вибраних';
+$_['button_cancel'] = 'Скасувати';
+$_['text_bulk_help'] = 'Застосовується до товарів, позначених у списку. Поле «Без змін» залишається як є.';
+$_['text_bulk_no_change'] = 'Без змін';
+$_['text_bulk_set'] = 'Встановити';
+$_['text_bulk_percent'] = 'Змінити на відсоток (наприклад 10 або -5)';
+$_['text_bulk_amount'] = 'Додати суму (наприклад 50 або -20)';
+$_['text_bulk_add'] = 'Додати (мінус — відняти)';
+$_['text_bulk_manufacturer'] = 'Виробник';
+$_['text_bulk_no_manufacturer'] = '— немає —';
+$_['text_bulk_category'] = 'Категорія';
+$_['text_bulk_confirm'] = 'Застосувати зміну до всіх вибраних товарів?';
+$_['text_bulk_undo_confirm'] = 'Скасувати останню масову зміну? Поля, змінені після неї, залишаться.';
+$_['text_bulk_success'] = 'Масову зміну виконано: змінено %d із %d вибраних товарів.';
+$_['text_bulk_undo_success'] = 'Масову зміну скасовано (відновлено значень: %d).';
+$_['error_bulk_value'] = 'Увага: значення для масової зміни некоректне.';
+$_['error_bulk_selection'] = 'Увага: виберіть від 1 до 1000 товарів.';
+$_['error_bulk_nothing'] = 'Увага: виберіть, що змінювати.';
+$_['error_bulk_undo_none'] = 'Увага: немає масової зміни для скасування.';
+
+$_['button_bulk_category'] = 'Додати або перенести в категорію';
+$_['text_bulk_category_help'] = 'Застосовується до товарів, позначених у списку.';
+$_['text_bulk_category_filter'] = 'Знайти категорію';
+$_['text_bulk_category_add'] = 'Додати до категорії (наявні категорії товару залишаються)';
+$_['text_bulk_category_move'] = 'Перенести: лишити тільки цю категорію';
+$_['text_bulk_category_move_confirm'] = 'Усі інші категорії вибраних товарів буде прибрано. Продовжити? Дію можна скасувати кнопкою «Скасувати останню масову зміну».';
+$_['error_bulk_category'] = 'Виберіть категорію.';
+$_['entry_condition'] = 'Стан товару';
+$_['text_condition_new'] = 'Новий';
+$_['text_condition_refurbished'] = 'Відновлений';
+$_['text_condition_used'] = 'Б/в';
+$_['help_condition'] = 'Стан товару для покупців, Google Merchant Center та структурованих даних. Для наявних товарів за замовчуванням вибрано «Новий».';

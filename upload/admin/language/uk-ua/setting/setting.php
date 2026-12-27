@@ -1,4 +1,84 @@
 <?php
+$_['text_mail_audit_repair'] = 'Створити / відновити таблицю журналу';
+$_['text_mail_audit_repair_help'] = 'Створити відсутню таблицю Mail Audit або додати відсутні стовпці без видалення історії.';
+$_['text_mail_audit_repair_confirm'] = 'Створити або відновити таблицю Mail Audit? Наявні записи буде збережено.';
+// Mail Audit and DNS diagnostics
+$_['mail_error_audit_schema_outdated'] = 'Структура Mail Audit відсутня або застаріла. Натисніть «Створити / відновити таблицю журналу» нижче.';
+$_['mail_error_audit_summary_unavailable'] = 'Журнал завантажено, але статистику обчислити не вдалося.';
+$_['mail_error_audit_db_code'] = 'Код помилки бази даних';
+$_['text_mail_audit_last30'] = 'За останні 30 днів';
+$_['text_mail_audit_source_counts'] = 'За формами (прийнято / помилки / блокування)';
+$_['text_mail_audit_attempts'] = 'спроб';
+$_['text_mail_audit_records'] = 'записів';
+$_['mail_source_contact'] = 'Форма контактів';
+$_['mail_source_customer_register'] = 'Реєстрація покупця';
+$_['mail_source_customer_register_alert'] = 'Сповіщення про нового покупця';
+$_['mail_source_customer_forgotten'] = 'Відновлення пароля';
+$_['mail_source_account_forgotten'] = 'Форма відновлення пароля';
+$_['mail_source_account_register'] = 'Реєстрація покупця';
+$_['mail_source_affiliate_register'] = 'Реєстрація партнера';
+$_['mail_source_account_return'] = 'Повернення товару';
+$_['mail_source_checkout_register'] = 'Реєстрація під час замовлення';
+$_['mail_source_product_review'] = 'Відгук про товар';
+$_['mail_source_blog_review'] = 'Відгук про статтю';
+$_['mail_source_stock_notify'] = 'Сповіщення про наявність';
+$_['mail_source_account_voucher'] = 'Форма подарункового сертифіката';
+$_['mail_source_mail_audit_test'] = 'Перевірка пошти';
+$_['mail_source_mail_campaign'] = 'Поштова розсилка';
+$_['mail_source_order'] = 'Сповіщення про замовлення';
+$_['mail_source_order_alert'] = 'Сповіщення про замовлення';
+$_['mail_source_system'] = 'Системне сповіщення';
+$_['mail_source_mail'] = 'Інший лист';
+$_['mail_reason_rate_limit'] = 'Занадто часті запити';
+$_['mail_reason_captcha'] = 'Помилка CAPTCHA';
+$_['mail_reason_transport_false'] = 'Транспорт відхилив надсилання';
+$_['mail_dns_found'] = 'знайдено';
+$_['mail_dns_missing'] = 'не знайдено';
+$_['mail_dns_revoked'] = 'ключ відкликано';
+$_['mail_dns_unavailable'] = 'перевірка недоступна';
+$_['mail_dns_delegated'] = 'делеговано через CNAME';
+$_['mail_error_forbidden'] = 'Доступ заборонено';
+$_['mail_error_invalid_engine'] = 'Неприпустимий спосіб надсилання';
+$_['mail_error_invalid_sender'] = 'Некоректний email магазину';
+$_['mail_error_smtp_not_configured'] = 'SMTP не налаштовано';
+$_['mail_error_rate_limited'] = 'Повторіть через 20 секунд';
+$_['mail_error_transport_failed'] = 'Помилка надсилання; перевірте журнал помилок';
+$_['mail_error_dns_unavailable'] = 'DNS-перевірка недоступна';
+$_['mail_error_invalid_selector'] = 'Неправильний селектор DKIM';
+$_['mail_error_audit_storage_unavailable'] = 'Сховище Mail Audit недоступне';
+$_['text_mail_audit_store'] = 'Магазин ID';
+$_['text_mail_test_mail'] = 'Перевірити PHP Mail';
+$_['text_mail_test_smtp'] = 'Перевірити SMTP';
+$_['text_mail_test_ok'] = 'Поштовий транспорт прийняв тестовий лист для';
+$_['text_mail_test_failed'] = 'Помилка тестового надсилання';
+$_['text_mail_audit_title'] = 'Журнал надсилання пошти';
+$_['entry_mail_audit_status'] = 'Записувати вихідну пошту';
+$_['help_mail_audit'] = 'Типово вимкнено. Зберігає відправника, одержувача, тему, джерело, IP і результат передачі до 30 днів без вмісту листа. Прямі виклики mail() іншими PHP-скриптами не відстежуються.';
+$_['entry_mail_dkim_selector'] = 'Селектори DKIM';
+$_['text_mail_dns_check'] = 'Перевірити DNS';
+$_['help_mail_dkim'] = 'Можна перевірити до п’яти селекторів через кому (наприклад, default, mail, selector1). Точні назви візьміть із DNS або з поля s= заголовка DKIM-Signature отриманого листа. Перевіряється домен відправника магазину. Наявність DNS-запису не підтверджує підпис листа.';
+$_['text_mail_audit_empty'] = 'Записів немає';
+$_['text_mail_audit_load_error'] = 'Не вдалося завантажити журнал пошти.';
+$_['text_mail_audit_confirm'] = 'Безповоротно видалити всі записи журналу пошти?';
+$_['text_mail_dns_warning'] = 'DNS-записи не підтверджують фактичний підпис або доставку листів.';
+$_['text_mail_audit_search'] = 'Пошук за відправником або одержувачем';
+$_['text_mail_audit_all'] = 'Усі статуси';
+$_['text_mail_audit_accepted'] = 'Прийнято транспортом';
+$_['text_mail_audit_failed'] = 'Помилка';
+$_['text_mail_audit_blocked'] = 'Заблокована спроба форми';
+$_['text_mail_audit_refresh'] = 'Оновити';
+$_['text_mail_audit_clear'] = 'Очистити журнал';
+$_['text_mail_audit_date'] = 'Дата';
+$_['text_mail_audit_from'] = 'Від кого';
+$_['text_mail_audit_to'] = 'Кому';
+$_['text_mail_audit_subject'] = 'Тема';
+$_['text_mail_audit_source'] = 'Джерело / причина';
+$_['text_mail_audit_engine'] = 'Спосіб';
+$_['text_mail_audit_status_col'] = 'Статус';
+$_['text_mail_audit_prev'] = 'Попередня сторінка';
+$_['text_mail_audit_next'] = 'Наступна сторінка';
+$_['text_mail_audit_transport_notice'] = '«Прийнято» означає передачу в PHP Mail/SMTP, але не доставку у скриньку. Для скриптів із прямим PHP mail() потрібні серверні журнали.';
+$_['text_mail_audit_show_password'] = 'Показати або приховати збережений SMTP-пароль';
 
 // Heading
 $_['heading_title']                    = 'Налаштування';
@@ -330,11 +410,11 @@ $_['entry_admin_surface_color'] = 'Фон робочої області';
 $_['help_admin_accent_color'] = 'Основний колір кнопок, активних елементів та фокусу в адмінпанелі.';
 $_['help_admin_sidebar_color'] = 'Фон основного бічного меню адмінпанелі.';
 $_['help_admin_surface_color'] = 'Нейтральний фон робочої області. Для сумісності зі старими модулями рекомендовано світлий колір.';
-$_['entry_schema_status'] = 'Вбудована JSON-LD Schema';
-$_['help_schema_status'] = 'Виводить WebSite/Organization, Product, BreadcrumbList, CollectionPage і BlogPosting. Вимкніть лише якщо інший модуль уже формує рівнозначну JSON-LD розмітку, щоб уникнути дублювання.';
+$_['entry_schema_status'] = 'Розмітка Schema.org (JSON-LD)';
+$_['help_schema_status'] = 'Вмикає або вимикає лише вбудовану розмітку CodeCart PRO: OnlineStore, WebSite, Product/Offer, BreadcrumbList, CollectionPage, BlogPosting та інші типи сторінок. Не впливає на SeoPro, SEO URL, canonical, hreflang, sitemap, індексацію чи розмітку інших модулів. Вимикайте, якщо сторонній модуль або шаблон уже створює рівнозначну розмітку.';
 
 $_['text_storefront_appearance'] = 'Штатна вітрина (default theme)';
-$_['help_storefront_appearance'] = 'Ці кольори застосовуються тільки до штатної теми default. Сторонні теми, зокрема UniShop2, не перефарбовуються.';
+$_['help_storefront_appearance'] = 'Ці кольори застосовуються тільки до штатної теми default.';
 $_['entry_storefront_accent_color'] = 'Основний колір вітрини';
 $_['entry_storefront_accent_hover'] = 'Колір наведення вітрини';
 $_['help_storefront_accent_color'] = 'Основний акцент кнопок, посилань і штатних елементів default theme.';
@@ -347,6 +427,10 @@ $_['entry_storefront_buy_button_hover'] = 'Колір «Купити» при н
 $_['entry_storefront_buy_button_text_color'] = 'Колір тексту кнопки «Купити»';
 $_['entry_storefront_text_color'] = 'Основний колір тексту';
 $_['entry_storefront_heading_color'] = 'Колір заголовків H1–H6';
+$_['entry_h1_color'] = 'Колір H1 у світлій темі';
+$_['entry_h1_dark_color'] = 'Колір H1 у темній темі';
+$_['help_h1_color'] = 'Залиште поле порожнім, щоб заголовки сторінок використовували акцентний колір вітрини.';
+$_['help_h1_dark_color'] = 'Залиште поле порожнім, щоб використовувати стандартний колір H1 для темної теми.';
 $_['entry_storefront_background_color'] = 'Фон сторінки';
 $_['entry_storefront_surface_color'] = 'Фон блоків і панелей';
 $_['entry_storefront_border_color'] = 'Колір меж';
@@ -447,7 +531,7 @@ $_['help_digital_checkout_email'] = 'E-Mail завжди обов’язкови
 $_['entry_checkout_field_address_1'] = 'Адреса 1';
 $_['entry_checkout_field_city'] = 'Місто';
 
-// CodeCart PRO RC63: швидке оформлення та гнучкі поля
+// CodeCart PRO швидке оформлення та гнучкі поля
 $_['entry_quick_checkout_status'] = 'Швидке оформлення';
 $_['help_quick_checkout_status'] = 'Об’єднує кошик і гостьове оформлення на одній компактній сторінці. Legacy checkout залишається fallback для несумісних сценаріїв.';
 $_['entry_checkout_email_fallback'] = 'Службовий E-Mail';
@@ -487,7 +571,7 @@ $_['text_tax_display_net_gross'] = 'Ціна без ПДВ + нижче ціна
 $_['entry_currency_trim_zeros'] = 'Приховувати ,00 у цінах';
 $_['help_currency_trim_zeros'] = 'Якщо увімкнено, ціни з нульовою дробовою частиною показуються без нулів (100 замість 100,00). Значення на кшталт 100,50 зберігають копійки. Розрахунки та точність у БД не змінюються.';
 
-// CodeCart PRO RC86: separate admin submenu appearance.
+// CodeCart PRO separate admin submenu appearance.
 $_['entry_admin_submenu_color'] = 'Колір підменю';
 $_['help_admin_submenu_color'] = 'Фон вкладених пунктів бічного меню. Дозволяє окремо налаштувати контраст підменю.';
 
@@ -501,3 +585,48 @@ $_['help_image_avif_quality'] = 'Якість від 45 до 90. Значенн�
 $_['text_image_avif_supported'] = 'Кодування AVIF доступне. Порядок: AVIF → WebP → оригінал.';
 $_['text_image_avif_unsupported'] = 'У поточному PHP GD немає кодувальника AVIF. Безпечно працює fallback WebP/оригінал.';
 $_['text_image_avif_quality_hint'] = 'Рекомендовано: 72. AVIF генерується в кеші, оригінали не змінюються.';
+$_['entry_codecart_quick_price_edit'] = 'Швидке редагування товарів';
+$_['help_codecart_quick_price_edit'] = 'У списку «Каталог → Товари» можна змінювати ціну, кількість, вмикати або вимикати товар та його індексацію. Потрібні права на редагування товарів. Акційні ціни не змінюються.';
+
+// Optional storefront Workbox static caching (independent of OpenCart server cache).
+$_['entry_codecart_workbox'] = 'Кешування Workbox';
+$_['help_codecart_workbox'] = 'Необов’язкове кешування лише публічних версіонованих CSS/JavaScript, шрифтів і зображень. Ціни, залишки, кошик, оформлення замовлень, особистий кабінет та HTML ніколи не кешуються. Вимкнено за замовчуванням. Потрібен HTTPS, повний production-архів із локальними бібліотеками Workbox та відсутність стороннього Service Worker у корені сайту. Дані магазину залишаються на сервері; IndexedDB не дублює їх.';
+$_['text_codecart_workbox_library_missing'] = 'Локальні бібліотеки Workbox відсутні. Зберегти налаштування можна, але кешування не запуститься до встановлення повного production-архіву.';
+
+// Installable storefront progressive web app (separate from Workbox caching).
+$_['entry_codecart_pwa'] = 'Встановлення магазину як застосунку (PWA)';
+$_['help_codecart_pwa'] = 'Додає маніфест застосунку та іконки магазину для встановлення на Android, iPhone, Windows і macOS. Потрібен HTTPS. Працює незалежно від кешування Workbox: ціни, залишки та замовлення завжди оновлюються з сервера. За замовчуванням вимкнено.';
+
+$_['entry_codecart_pwa_prompt_days'] = 'Повторний показ пропозиції встановлення (днів)';
+$_['help_codecart_pwa_prompt_days'] = 'Через скільки днів після закриття панель встановлення застосунку знову з’явиться. Типове значення — 7 днів. Панель показується тільки за ввімкненого PWA.';
+
+$_['entry_codecart_pwa_icon'] = 'Іконка PWA';
+$_['help_codecart_pwa_icon'] = 'Окрема іконка встановленого застосунку: квадратне PNG або WebP, рекомендовано 512×512 px. Якщо не вибрано або файл недоступний, використовується іконка магазину. Розміри 192×192 та 512×512 створюються автоматично.';
+
+$_['entry_codecart_admin_motion'] = 'Анімації адмінпанелі';
+$_['text_codecart_motion_balanced'] = 'Збалансовані — увімкнено';
+$_['text_codecart_motion_off'] = 'Вимкнено';
+$_['help_codecart_admin_motion'] = 'Легкі ефекти кнопок, меню та повідомлень без додаткових бібліотек. Системне налаштування зменшення руху завжди враховується.';
+
+$_['text_codecart_motion_on'] = 'Увімкнути анімації';
+
+$_['entry_codecart_checkout_route'] = 'Маршрут оформлення замовлення';
+$_['help_codecart_checkout_route'] = 'Залиште порожнім для автоматичного вибору сумісного оформлення замовлення. checkout/checkout — явно використовувати стандартний маршрут; checkout/uni_checkout або extension/module/quick_checkout — стороннє оформлення, якщо контролер встановлено.';
+$_['text_codecart_checkout_route_auto'] = 'Автоматичний вибір';
+$_['error_codecart_checkout_route'] = 'Недопустимий маршрут оформлення замовлення. Вкажіть маршрут контролера checkout/... або extension/... без параметрів URL.';
+
+$_['entry_codecart_editor'] = 'Текстовий редактор';
+$_['text_codecart_editor_default'] = 'за замовчуванням';
+$_['help_codecart_editor'] = 'CKEditor 5 — додатковий редактор. Під час редагування опису він може перетворювати HTML. Незмінені описи зберігаються у вихідному вигляді. Сторонні розширення з прямою ініціалізацією Summernote можуть продовжувати використовувати його.';
+$_['text_codecart_editor_missing'] = 'Локальні файли CKEditor відсутні. До їх встановлення використовуватиметься Summernote.';
+
+$_['entry_seo_pagination_mode'] = 'Неіснуючі сторінки пагінації';
+$_['text_seo_pagination_404'] = '404 — сторінку не знайдено (рекомендовано)';
+$_['text_seo_pagination_301'] = '301 — на останню наявну сторінку';
+$_['text_seo_pagination_legacy'] = 'Залишити попередню поведінку';
+$_['help_seo_pagination_mode'] = 'Порожня перша сторінка залишається доступною. Невірний номер перевіряється до завантаження карток. Явний page=1 перенаправляється на основний URL.';
+
+$_['text_home_meta_localized'] = 'SEO головної за мовами';
+$_['help_home_meta_localized'] = 'Порожнє поле використовує значення мови за замовчуванням.';
+
+$_['help_store_localized'] = 'Порожнє поле іншої мови використовує значення мови за замовчуванням.';

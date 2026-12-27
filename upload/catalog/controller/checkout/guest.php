@@ -7,6 +7,8 @@ class ControllerCheckoutGuest extends Controller {
 		$this->load->language('checkout/checkout');
 		$this->load->helper('codecart_checkout');
 
+		$data['ccp_cart_recovery_enabled'] = (bool)$this->config->get('codecart_abandoned_cart_status') && (bool)$this->config->get('codecart_abandoned_cart_guest_capture') && (string)$this->config->get('codecart_abandoned_cart_source') !== 'external';
+		$data['ccp_cart_recovery_label'] = $this->language->get('text_ccp_cart_recovery_consent');
 		$data['quick_checkout'] = !empty($this->request->get['quick']);
 		$data['compact_delivery_checkout'] = $data['quick_checkout'] && $this->useCompactCarrierCheckout();
 		$field_language_keys = array(
@@ -18,13 +20,15 @@ class ControllerCheckoutGuest extends Controller {
 		foreach ($field_language_keys as $checkout_field => $language_key) {
 			$is_digital_email = ($checkout_field === 'email' && $this->isDigitalCheckout());
 			if ($data['compact_delivery_checkout'] && !$this->isDigitalCheckout()) {
-				$visible = in_array($checkout_field, array('firstname', 'lastname', 'telephone'), true);
-				$required = $visible;
+				// An optional recovery email is visible only with guest capture enabled.
+				$visible = in_array($checkout_field, array('firstname', 'lastname', 'telephone'), true)
+					|| ($checkout_field === 'email' && $data['ccp_cart_recovery_enabled']);
+				$required = $visible && $checkout_field !== 'email';
 				$data['checkout_field_' . $checkout_field] = $visible;
 				$data['checkout_field_' . $checkout_field . '_required'] = $required;
 			} else {
-				$data['checkout_field_' . $checkout_field] = $is_digital_email ? true : codecart_checkout_field_visible($this->config, $checkout_field);
-				$data['checkout_field_' . $checkout_field . '_required'] = $is_digital_email ? true : codecart_checkout_field_required($this->config, $checkout_field);
+				$data['checkout_field_' . $checkout_field] = $is_digital_email || ($checkout_field === 'email' && $data['ccp_cart_recovery_enabled']) ? true : codecart_checkout_field_visible($this->config, $checkout_field);
+				$data['checkout_field_' . $checkout_field . '_required'] = $is_digital_email ? true : ($checkout_field === 'email' && $data['ccp_cart_recovery_enabled'] ? false : codecart_checkout_field_required($this->config, $checkout_field));
 			}
 			$data['checkout_label_' . $checkout_field] = codecart_checkout_field_label($this->config, (int)$this->config->get('config_language_id'), $checkout_field, $this->language->get($language_key));
 		}
@@ -119,7 +123,7 @@ class ControllerCheckoutGuest extends Controller {
 		} elseif (isset($this->session->data['shipping_address']['zone_id'])) {
 			$data['zone_id'] = $this->session->data['shipping_address']['zone_id'];
 		} else {
-			$data['zone_id'] = (int)$this->config->get('config_zone_id');
+			$data['zone_id'] = codecart_checkout_field_visible($this->config, 'zone') ? 0 : (int)$this->config->get('config_zone_id');
 		}
 
 		$this->load->model('localisation/country');
@@ -183,11 +187,16 @@ class ControllerCheckoutGuest extends Controller {
 			$this->request->post['address_2'] = '';
 			$this->request->post['city'] = '';
 			$this->request->post['postcode'] = '';
-			$this->request->post['email'] = '';
+			// Keep a voluntarily entered email only when consent-based guest capture is enabled.
+			if (!$this->config->get('codecart_abandoned_cart_status') || !$this->config->get('codecart_abandoned_cart_guest_capture') ||
+			    (string)$this->config->get('codecart_abandoned_cart_source') === 'external') {
+				$this->request->post['email'] = '';
+			}
 		}
 
 		foreach (array('firstname', 'lastname', 'email', 'telephone', 'company', 'address_1', 'address_2', 'city', 'postcode') as $checkout_field) {
-			if (!codecart_checkout_field_visible($this->config, $checkout_field)) {
+			if (!codecart_checkout_field_visible($this->config, $checkout_field) &&
+				!($checkout_field === 'email' && $this->config->get('codecart_abandoned_cart_status') && $this->config->get('codecart_abandoned_cart_guest_capture') && (string)$this->config->get('codecart_abandoned_cart_source') !== 'external')) {
 				$this->request->post[$checkout_field] = '';
 			}
 		}
@@ -196,7 +205,7 @@ class ControllerCheckoutGuest extends Controller {
 		if (!codecart_checkout_field_visible($this->config, 'country') || $this->request->post['country_id'] === '') {
 			$this->request->post['country_id'] = (int)$this->config->get('config_country_id');
 		}
-		if (!codecart_checkout_field_visible($this->config, 'zone') || $this->request->post['zone_id'] === '') {
+		if ($compact_delivery_checkout || !codecart_checkout_field_visible($this->config, 'zone')) {
 			$this->request->post['zone_id'] = (int)$this->config->get('config_zone_id');
 		}
 
@@ -281,8 +290,14 @@ class ControllerCheckoutGuest extends Controller {
 				$json['error']['country'] = $this->language->get('error_country');
 			}
 
-			if (!$compact_delivery_checkout && codecart_checkout_field_required($this->config, 'zone') && (!is_numeric($this->request->post['zone_id']) || (int)$this->request->post['zone_id'] <= 0)) {
-				$json['error']['zone'] = $this->language->get('error_zone');
+			if (!$compact_delivery_checkout && codecart_checkout_field_visible($this->config, 'zone') && codecart_checkout_field_required($this->config, 'zone')) {
+				$postedZone = $this->request->post['zone_id'];
+				$zoneId = is_scalar($postedZone) && preg_match('/^[1-9][0-9]*$/D', (string)$postedZone) ? (int)$postedZone : 0;
+				$this->load->model('localisation/zone');
+				$zoneInfo = $zoneId > 0 ? $this->model_localisation_zone->getZone($zoneId) : false;
+				if (!$zoneInfo || (int)$zoneInfo['country_id'] !== (int)$this->request->post['country_id']) {
+					$json['error']['zone'] = $this->language->get('error_zone');
+				}
 			}
 
 			// Customer Group
@@ -336,6 +351,14 @@ class ControllerCheckoutGuest extends Controller {
 			$this->session->data['guest']['lastname'] = $this->request->post['lastname'];
 			$this->session->data['guest']['email'] = $this->request->post['email'];
 			$this->session->data['guest']['telephone'] = $this->request->post['telephone'];
+			if ($this->config->get('codecart_abandoned_cart_status') && $this->config->get('codecart_abandoned_cart_guest_capture') && (string)$this->config->get('codecart_abandoned_cart_source') !== 'external') {
+				try {
+					(new \CodeCart\Core\GuestCartContact($this->registry))->saveFromCheckout((string)$this->session->getId(), $this->request->post);
+				} catch (\Throwable $e) {
+					$this->log->write('Guest cart contact capture failed: ' . get_class($e));
+				}
+			}
+
 
 			if (isset($this->request->post['custom_field']['account'])) {
 				$this->session->data['guest']['custom_field'] = $this->request->post['custom_field']['account'];
@@ -350,8 +373,8 @@ class ControllerCheckoutGuest extends Controller {
 			$this->session->data['payment_address']['address_2'] = $this->request->post['address_2'];
 			$this->session->data['payment_address']['postcode'] = $this->request->post['postcode'];
 			$this->session->data['payment_address']['city'] = $this->request->post['city'];
-			$this->session->data['payment_address']['country_id'] = $this->request->post['country_id'];
-			$this->session->data['payment_address']['zone_id'] = $this->request->post['zone_id'];
+			$this->session->data['payment_address']['country_id'] = (int)$this->request->post['country_id'];
+			$this->session->data['payment_address']['zone_id'] = (int)$this->request->post['zone_id'];
 
 			$this->load->model('localisation/country');
 
@@ -401,8 +424,8 @@ class ControllerCheckoutGuest extends Controller {
 				$this->session->data['shipping_address']['address_2'] = $this->request->post['address_2'];
 				$this->session->data['shipping_address']['postcode'] = $this->request->post['postcode'];
 				$this->session->data['shipping_address']['city'] = $this->request->post['city'];
-				$this->session->data['shipping_address']['country_id'] = $this->request->post['country_id'];
-				$this->session->data['shipping_address']['zone_id'] = $this->request->post['zone_id'];
+				$this->session->data['shipping_address']['country_id'] = (int)$this->request->post['country_id'];
+				$this->session->data['shipping_address']['zone_id'] = (int)$this->request->post['zone_id'];
 
 				if ($country_info) {
 					$this->session->data['shipping_address']['country'] = $country_info['name'];
@@ -464,17 +487,6 @@ class ControllerCheckoutGuest extends Controller {
 		}
 
 		return true;
-	}
-
-	private function checkoutFieldEnabled($field) {
-		if ($this->isDigitalCheckout()) {
-			if ($field === 'email') { return true; }
-			$key = 'config_digital_checkout_field_' . $field;
-			return $this->config->has($key) ? (bool)$this->config->get($key) : false;
-		}
-
-		$this->load->helper('codecart_checkout');
-		return codecart_checkout_field_visible($this->config, $field);
 	}
 
 	private function isDigitalCheckout() {

@@ -104,14 +104,14 @@ class ControllerExtensionExtensionAdvertise extends Controller {
 				$store_data[] = array(
 					'name'   => $this->config->get('config_name'),
 					'edit'   => $this->url->link('extension/advertise/' . $extension, 'user_token=' . $this->session->data['user_token'] . '&store_id=0', true),
-					'status' => $this->config->get('advertise_' . $extension . '_status') ? $this->language->get('text_enabled') : $this->language->get('text_disabled')
+					'status' => $this->model_setting_extension->getDisplayStatus('advertise', $extension) ? $this->language->get('text_enabled') : $this->language->get('text_disabled')
 				);
 				
 				foreach ($stores as $store) {
 					$store_data[] = array(
 						'name'   => $store['name'],
 						'edit'   => $this->url->link('extension/advertise/' . $extension, 'user_token=' . $this->session->data['user_token'] . '&store_id=' . $store['store_id'], true),
-						'status' => $this->model_setting_setting->getSettingValue('advertise_' . $extension . '_status', $store['store_id']) ? $this->language->get('text_enabled') : $this->language->get('text_disabled')
+						'status' => $this->model_setting_extension->getDisplayStatus('advertise', $extension, $store['store_id']) ? $this->language->get('text_enabled') : $this->language->get('text_disabled')
 					);
 				}
 
@@ -128,12 +128,14 @@ class ControllerExtensionExtensionAdvertise extends Controller {
 
 		// Track installation dates without fabricating dates for older extensions.
 		$install_dates = $this->model_setting_extension->getInstallDates('advertise');
-		$upload_dates = $this->model_setting_extension->getUploadDates('advertise');
 		foreach ($data['extensions'] as &$extension_row) {
 			$installed_at = $extension_row['installed'] && isset($install_dates[$extension_row['code']]) ? $install_dates[$extension_row['code']] : '';
-			$uploaded_at = isset($upload_dates[$extension_row['code']]) ? $upload_dates[$extension_row['code']] : '';
-			$extension_row['date_uploaded'] = $uploaded_at;
-			$extension_row['date_uploaded_label'] = $uploaded_at !== '' ? substr($uploaded_at, 0, 16) : '';
+			foreach ($extension_row['store'] as &$store_row) {
+				$store_row['status_enabled'] = ($store_row['status'] === $this->language->get('text_enabled'));
+			}
+			unset($store_row);
+			$extension_row['status'] = $extension_row['store'][0]['status'];
+			$extension_row['status_enabled'] = $extension_row['store'][0]['status_enabled'];
 			$extension_row['date_installed'] = $installed_at;
 			$extension_row['date_installed_label'] = $installed_at !== '' ? date('Y-m-d H:i', strtotime($installed_at)) : '';
 		}

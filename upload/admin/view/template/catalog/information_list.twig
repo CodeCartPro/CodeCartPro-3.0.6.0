@@ -1,5 +1,7 @@
 {{ header }}{{ column_left }}
 <div id="content">
+<link rel="stylesheet" href="view/stylesheet/codecart-catalog-quality.css?v=3.0.6.1.14" />
+<script src="view/javascript/codecart/catalog-quality.js?v=3.0.6.1.14" defer></script>
   <div class="page-header">
     <div class="container-fluid">
       <div class="pull-right"><a href="{{ add }}" data-toggle="tooltip" title="{{ button_add }}" class="btn btn-primary"><i class="fa fa-plus"></i></a>
@@ -33,7 +35,7 @@
       <div class="panel-body">
         <form action="{{ delete }}" method="post" enctype="multipart/form-data" id="form-information">
           <div class="table-responsive">
-            <table class="table table-bordered table-hover">
+            <table class="table table-bordered table-hover cc-quality-table" data-quality-url="{{ quality_endpoint }}" data-quality-count="{{ quality_count_label }}">
               <thead>
                 <tr>
                   <td style="width: 1px;" class="text-center"><input type="checkbox" onclick="$('input[name*=\'selected\']').prop('checked', this.checked);" /></td>
@@ -64,18 +66,18 @@
                     {% else %}
                     <input type="checkbox" name="selected[]" value="{{ information.information_id }}" />
                     {% endif %}</td>
-                  <td class="text-left">{{ information.title }}</td>
+                  <td class="text-left">{{ information.title }} <span class="cc-quality" data-quality-id="{{ information.information_id }}"><span class="cc-quality-score">···</span><span class="cc-quality-count" hidden></span></span></td>
                   <td class="text-right">{{ information.sort_order }}</td>
 				  <td class="text-right">{{ information.noindex }}</td>
                   <td class="text-right">
-					<a target="_blank" href="{{ information.href_shop }}" data-toggle="tooltip" title="{{ button_shop }}" class="btn btn-success"><i class="fa fa-eye"></i></a>
-					<a href="{{ information.edit }}" data-toggle="tooltip" title="{{ button_edit }}" class="btn btn-primary"><i class="fa fa-pencil"></i></a>
+					<a target="_blank" href="{{ information.href_shop }}" data-toggle="tooltip" title="{{ button_shop }}" class="btn btn-success ccp-icon-action"><i class="fa fa-eye"></i></a>
+					<a href="{{ information.edit }}" data-toggle="tooltip" title="{{ button_edit }}" class="btn btn-primary ccp-icon-action"><i class="fa fa-pencil"></i></a>
 				  </td>
                 </tr>
                 {% endfor %}
                 {% else %}
                 <tr>
-                  <td class="text-center" colspan="4">{{ text_no_results }}</td>
+                  <td class="text-center" colspan="5">{{ text_no_results }}</td>
                 </tr>
                 {% endif %}
               </tbody>

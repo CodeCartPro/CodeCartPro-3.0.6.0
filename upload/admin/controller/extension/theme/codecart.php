@@ -14,8 +14,14 @@ class ControllerExtensionThemeCodecart extends Controller {
 		$this->document->setTitle($this->language->get('heading_title'));
 
 		$this->load->model('setting/setting');
+		$setting_info = $this->model_setting_setting->getSetting('theme_codecart', $store_id);
+		$h1 = \CodeCart\Core\StorefrontH1Colors::fromSettings($setting_info, 'theme_codecart_', $this->request->post);
 
 		if (($this->request->server['REQUEST_METHOD'] == 'POST') && $this->validate()) {
+			foreach ($this->imageOptionFields() as $key => $field) {
+				$value = $this->request->post[$key] ?? $field['default'];
+				$this->request->post[$key] = is_scalar($value) && in_array((string)$value, $field['allowed'], true) ? (string)$value : $field['default'];
+			}
 			// CodeCart Theme always renders from its own directory; legacy default stays a filesystem fallback only.
 			$this->request->post['theme_codecart_directory'] = 'codecart';
 			$allowed_fonts = array('system', 'inter', 'arial', 'verdana', 'tahoma', 'trebuchet', 'georgia');
@@ -32,9 +38,9 @@ class ControllerExtensionThemeCodecart extends Controller {
 				$this->request->post['theme_codecart_commerce_style'] = 'standard';
 			}
 			if (!isset($this->request->post['theme_codecart_product_card_content']) || !in_array((string)$this->request->post['theme_codecart_product_card_content'], $allowed_product_card_content, true)) {
-				$this->request->post['theme_codecart_product_card_content'] = 'description';
+				$this->request->post['theme_codecart_product_card_content'] = 'both';
 			}
-			$this->request->post['theme_codecart_product_card_attribute_limit'] = max(1, min(10, (int)($this->request->post['theme_codecart_product_card_attribute_limit'] ?? 3)));
+			$this->request->post['theme_codecart_product_card_attribute_limit'] = max(1, min(10, (int)($this->request->post['theme_codecart_product_card_attribute_limit'] ?? 4)));
 			$this->request->post['theme_codecart_option_image_switch_status'] = !empty($this->request->post['theme_codecart_option_image_switch_status']) ? 1 : 0;
 			$this->request->post['theme_codecart_purchase_blocks_status'] = !empty($this->request->post['theme_codecart_purchase_blocks_status']) ? 1 : 0;
 			$this->request->post['theme_codecart_catalog_ajax_status'] = !empty($this->request->post['theme_codecart_catalog_ajax_status']) ? 1 : 0;
@@ -71,10 +77,9 @@ class ControllerExtensionThemeCodecart extends Controller {
 			if (!isset($this->request->post['theme_codecart_datetimepicker_theme']) || !in_array((string)$this->request->post['theme_codecart_datetimepicker_theme'], $allowed_picker_themes, true)) {
 				$this->request->post['theme_codecart_datetimepicker_theme'] = 'light';
 			}
-			$allowed_gallery_engines = array('photoswipe', 'magnific');
-			if (!isset($this->request->post['theme_codecart_gallery_engine']) || !in_array((string)$this->request->post['theme_codecart_gallery_engine'], $allowed_gallery_engines, true)) {
-				$this->request->post['theme_codecart_gallery_engine'] = 'photoswipe';
-			}
+			$this->request->post['theme_codecart_gallery_engine'] = 'photoswipe';
+			$gallery_mode = (string)($this->request->post['theme_codecart_product_gallery_mode'] ?? 'contain');
+			$this->request->post['theme_codecart_product_gallery_mode'] = in_array($gallery_mode, array('native', 'contain'), true) ? $gallery_mode : 'contain';
 			$custom_css = isset($this->request->post['theme_codecart_custom_css']) ? (string)$this->request->post['theme_codecart_custom_css'] : '';
 			$custom_css = str_replace(chr(0), '', $custom_css);
 			$custom_css = preg_replace('#</?style\b[^>]*>#i', '', $custom_css);
@@ -95,7 +100,6 @@ class ControllerExtensionThemeCodecart extends Controller {
 				'theme_codecart_cart_button_text_color' => '#ffffff',
 				'theme_codecart_text_color' => '#3d4652',
 				'theme_codecart_heading_color' => '#273142',
-				'theme_codecart_h1_color' => '#273142',
 				'theme_codecart_h2_color' => '#273142',
 				'theme_codecart_background_color' => '#ffffff',
 				'theme_codecart_surface_color' => '#f7f9fb',
@@ -110,6 +114,9 @@ class ControllerExtensionThemeCodecart extends Controller {
 				}
 			}
 
+			$this->request->post['theme_codecart_h1_color'] = $h1['light'] !== '' ? $h1['light'] : '#273142';
+			$this->request->post['theme_codecart_h1_light_color'] = $h1['light'];
+			$this->request->post['theme_codecart_h1_dark_color'] = $h1['dark'];
 			$this->model_setting_setting->editSetting('theme_codecart', $this->request->post, $store_id);
 
 			// CodeCart PRO compatibility alias: core storefront features from the OpenCart 3 legacy layer
@@ -126,7 +133,9 @@ class ControllerExtensionThemeCodecart extends Controller {
 				foreach ($this->request->post as $key => $value) {
 					if (strpos((string)$key, 'theme_codecart_') === 0) {
 						$legacy_key = 'theme_default_' . substr((string)$key, 15);
-						if ($legacy_key === 'theme_default_directory' || $legacy_key === 'theme_default_status') { continue; }
+						if (in_array($legacy_key, array('theme_default_directory', 'theme_default_status', 'theme_default_h1_color', 'theme_default_h1_light_color', 'theme_default_h1_dark_color'), true)) {
+							continue;
+						}
 						$legacy_theme_settings[$legacy_key] = $value;
 					}
 				}
@@ -244,14 +253,13 @@ class ControllerExtensionThemeCodecart extends Controller {
 		$data['action'] = $this->url->link('extension/theme/codecart', 'user_token=' . $this->session->data['user_token'] . '&store_id=' . $store_id, true);
 
 		$data['cancel'] = $this->url->link('marketplace/extension', 'user_token=' . $this->session->data['user_token'] . '&type=theme', true);
-		foreach (array('text_theme_modes','entry_dark_mode','help_dark_mode','entry_dark_mode_default','help_dark_mode_default','entry_datetimepicker_theme','help_datetimepicker_theme','entry_gallery_engine','help_gallery_engine','entry_header_phone','help_header_phone','entry_header_email','help_header_email','entry_header_menu_mode','help_header_menu_mode','text_header_menu_horizontal','text_header_menu_vertical','entry_header_information','help_header_information','entry_header_products','help_header_products','entry_header_custom_links','help_header_custom_links','entry_custom_link_title','entry_custom_link_url','entry_custom_link_sort','button_custom_link_add','entry_header_product_search','text_menu_products','entry_custom_css','help_custom_css','text_custom_css_help','entry_border_radius','help_border_radius','entry_h1_color','help_h1_color','entry_h2_color','help_h2_color','entry_product_card_content','help_product_card_content','text_product_card_description','text_product_card_attributes','entry_option_image_switch_status','help_option_image_switch_status','entry_purchase_blocks_status','help_purchase_blocks_status','text_font_preview','text_product_extra_tab','entry_product_extra_tab_status','help_product_extra_tab_status','entry_product_extra_tab_title','entry_product_extra_tab_content') as $language_key) {
+		foreach (array('text_theme_modes','entry_dark_mode','help_dark_mode','entry_dark_mode_default','help_dark_mode_default','entry_datetimepicker_theme','help_datetimepicker_theme','entry_gallery_engine','help_gallery_engine','entry_header_phone','help_header_phone','entry_header_email','help_header_email','entry_header_menu_mode','help_header_menu_mode','text_header_menu_horizontal','text_header_menu_vertical','entry_header_information','help_header_information','entry_header_products','help_header_products','entry_header_custom_links','help_header_custom_links','entry_custom_link_title','entry_custom_link_url','entry_custom_link_sort','button_custom_link_add','entry_header_product_search','text_menu_products','entry_custom_css','help_custom_css','text_custom_css_help','entry_border_radius','help_border_radius','entry_h1_color','help_h1_color','entry_h1_dark_color','help_h1_dark_color','entry_h2_color','help_h2_color','entry_product_card_content','help_product_card_content','text_product_card_description','text_product_card_attributes','entry_option_image_switch_status','help_option_image_switch_status','entry_purchase_blocks_status','help_purchase_blocks_status','text_font_preview','text_product_extra_tab','entry_product_extra_tab_status','help_product_extra_tab_status','entry_product_extra_tab_title','entry_product_extra_tab_content') as $language_key) {
 			$data[$language_key] = $this->language->get($language_key);
 		}
 		$data['catalog_ajax_check'] = str_replace('&amp;', '&', $this->url->link('extension/theme/codecart/catalogAjaxCheck', 'user_token=' . $this->session->data['user_token'] . '&store_id=' . (isset($this->request->get['store_id']) ? (int)$this->request->get['store_id'] : 0), true));
 
-		if (isset($this->request->get['store_id']) && ($this->request->server['REQUEST_METHOD'] != 'POST')) {
-			$setting_info = $this->model_setting_setting->getSetting('theme_codecart', $store_id);
-		}
+		$data['storefront_h1_colors'] = $h1;
+		$data['storefront_h1_dark_default'] = \CodeCart\Core\StorefrontH1Colors::DARK_DEFAULT;
 		
 		if (isset($this->request->post['theme_codecart_directory'])) {
 			$data['theme_codecart_directory'] = $this->request->post['theme_codecart_directory'];
@@ -300,7 +308,6 @@ class ControllerExtensionThemeCodecart extends Controller {
 				'theme_codecart_cart_button_text_color' => '#ffffff',
 			'theme_codecart_text_color' => '#3d4652',
 			'theme_codecart_heading_color' => '#273142',
-				'theme_codecart_h1_color' => '#273142',
 				'theme_codecart_h2_color' => '#273142',
 			'theme_codecart_background_color' => '#ffffff',
 			'theme_codecart_surface_color' => '#f7f9fb',
@@ -388,7 +395,7 @@ class ControllerExtensionThemeCodecart extends Controller {
 
 		$data['dark_mode_defaults'] = array('light' => $this->language->get('text_dark_light'), 'system' => $this->language->get('text_dark_system'), 'dark' => $this->language->get('text_dark_dark'));
 		$data['datetimepicker_themes'] = array('light' => $this->language->get('text_dark_light'), 'system' => $this->language->get('text_dark_system'), 'dark' => $this->language->get('text_dark_dark'));
-		$data['gallery_engines'] = array('photoswipe' => 'PhotoSwipe 5.4.4', 'magnific' => 'Magnific Popup 1.2.0');
+		$data['gallery_engines'] = array('photoswipe' => 'PhotoSwipe 5.4.4');
 		if (isset($this->request->post['theme_codecart_dark_mode_default']) && isset($data['dark_mode_defaults'][(string)$this->request->post['theme_codecart_dark_mode_default']])) {
 			$data['theme_codecart_dark_mode_default'] = (string)$this->request->post['theme_codecart_dark_mode_default'];
 		} elseif (isset($setting_info['theme_codecart_dark_mode_default']) && isset($data['dark_mode_defaults'][(string)$setting_info['theme_codecart_dark_mode_default']])) {
@@ -462,7 +469,7 @@ class ControllerExtensionThemeCodecart extends Controller {
 		} elseif (isset($setting_info['theme_codecart_product_card_content']) && in_array((string)$setting_info['theme_codecart_product_card_content'], array('none', 'description', 'attributes', 'both'), true)) {
 			$data['theme_codecart_product_card_content'] = (string)$setting_info['theme_codecart_product_card_content'];
 		} else {
-			$data['theme_codecart_product_card_content'] = 'description';
+			$data['theme_codecart_product_card_content'] = 'both';
 		}
 
 		if (isset($this->request->post['theme_codecart_product_card_attribute_limit'])) {
@@ -470,7 +477,7 @@ class ControllerExtensionThemeCodecart extends Controller {
 		} elseif (isset($setting_info['theme_codecart_product_card_attribute_limit'])) {
 			$data['theme_codecart_product_card_attribute_limit'] = max(1, min(10, (int)$setting_info['theme_codecart_product_card_attribute_limit']));
 		} else {
-			$data['theme_codecart_product_card_attribute_limit'] = 3;
+			$data['theme_codecart_product_card_attribute_limit'] = 4;
 		}
 
 		if (isset($this->request->post['theme_codecart_option_image_switch_status'])) {
@@ -671,7 +678,28 @@ class ControllerExtensionThemeCodecart extends Controller {
 			$data['theme_codecart_image_location_height'] = 50;
 		}
 		
+		$gallery_mode = $this->request->post['theme_codecart_product_gallery_mode'] ?? ($setting_info['theme_codecart_product_gallery_mode'] ?? 'contain');
+		$data['theme_codecart_product_gallery_mode'] = in_array((string)$gallery_mode, array('native', 'contain'), true) ? (string)$gallery_mode : 'contain';
+		foreach (array('entry_product_gallery_mode', 'help_product_gallery_mode', 'text_product_gallery_native', 'text_product_gallery_contain') as $key) {
+			$data[$key] = $this->language->get($key);
+		}
 		$data['header'] = $this->load->controller('common/header');
+		$data['image_contexts'] = array('common', 'catalog', 'gallery', 'thumbnail');
+		$data['image_option_labels'] = array(
+			'fit' => array('contain' => 'text_image_contain', 'cover' => 'text_image_cover'),
+			'background' => array('none' => 'text_image_none', 'white' => 'text_image_white', 'theme' => 'text_image_theme', 'dark' => 'text_image_dark'),
+			'upscale' => array('1' => 'text_image_no_upscale', '2' => 'text_image_upscale_2', '3' => 'text_image_upscale_3', '0' => 'text_image_unlimited')
+		);
+		foreach (array('text_product_images', 'text_image_common', 'text_image_catalog', 'text_image_gallery', 'text_image_thumbnail', 'text_image_inherit', 'text_image_preview', 'help_product_images', 'help_image_fit', 'help_image_background', 'help_image_upscale', 'entry_image_fit', 'entry_image_background', 'entry_image_upscale') as $key) {
+			$data[$key] = $this->language->get($key);
+		}
+		foreach ($data['image_option_labels'] as $labels) {
+			foreach ($labels as $key) { $data[$key] = $this->language->get($key); }
+		}
+		foreach ($this->imageOptionFields() as $key => $field) {
+			$value = $this->request->post[$key] ?? ($setting_info[$key] ?? $field['default']);
+			$data[$key] = is_scalar($value) && in_array((string)$value, $field['allowed'], true) ? (string)$value : $field['default'];
+		}
 		$data['column_left'] = $this->load->controller('common/column_left');
 		$data['footer'] = $this->load->controller('common/footer');
 
@@ -679,11 +707,22 @@ class ControllerExtensionThemeCodecart extends Controller {
 	}
 
 
+	private function imageOptionFields() {
+		$fields = array();
+		foreach (array('common', 'catalog', 'gallery', 'thumbnail') as $context) {
+			foreach (array('fit' => array('contain', 'cover'), 'background' => array('none', 'white', 'theme', 'dark'), 'upscale' => array('3', '1', '2', '0')) as $name => $allowed) {
+				$prefix = 'theme_codecart_image_' . ($context === 'common' ? '' : $context . '_');
+				$default = $context === 'common' ? ($name === 'background' ? 'white' : $allowed[0]) : ($context === 'gallery' && $name === 'upscale' ? '1' : 'inherit');
+				$fields[$prefix . $name] = array('default' => $default, 'allowed' => $context === 'common' ? $allowed : array_merge(array('inherit'), $allowed));
+			}
+		}
+		return $fields;
+	}
+
 	public function catalogAjaxCheck() {
 		$this->load->language('extension/theme/codecart');
 		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
 		$json = array('status'=>'pass','message'=>$this->language->get('text_catalog_ajax_check_pass'),'items'=>array());
-		$noise = '';
 		ob_start();
 		try {
 			if (!$this->user->hasPermission('access', 'extension/theme/codecart')) {
@@ -705,6 +744,7 @@ class ControllerExtensionThemeCodecart extends Controller {
 				foreach($q->rows as $row){$xml=isset($row['xml'])?(string)$row['xml']:'';foreach($targets as $target){if($xml!==''&&strpos($xml,$target)!==false){$name=trim((string)($row['name']?:$row['code']));if($name!=='')$touching[$name]=true;break;}}}
 			} catch (\Throwable $e) {
 				$json['status']='warning'; $json['items'][]=$this->language->get('text_catalog_ajax_check_ocmod_unavailable');
+				$this->log->write('Catalog AJAX compatibility OCMOD scan failed: '.$e->getMessage());
 			}
 			$script=false;
 			if(defined('DIR_MODIFICATION')){foreach($targets as $target){$file=rtrim(DIR_MODIFICATION,'/\\').'/'.$target;if(is_file($file)&&is_readable($file)){$content=@file_get_contents($file);if(is_string($content)&&stripos($content,'<script')!==false){$script=true;break;}}}}

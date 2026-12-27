@@ -3,6 +3,10 @@
 // *	@license	GNU General Public License version 3; see LICENSE.txt
 
 class ModelCatalogProduct extends Model {
+	const SEARCH_ID_LIMIT = 10000;
+
+	private static $search_ids = array();
+
 	public function updateViewed($product_id) {
 		$this->db->query("UPDATE " . DB_PREFIX . "product SET viewed = (viewed + 1) WHERE product_id = '" . (int)$product_id . "'");
 	}
@@ -22,6 +26,7 @@ class ModelCatalogProduct extends Model {
 				'meta_keyword'     => $query->row['meta_keyword'],
 				'tag'              => $query->row['tag'],
 				'model'            => $query->row['model'],
+				'condition'        => isset($query->row['condition']) ? $query->row['condition'] : 'new',
 				'sku'              => $query->row['sku'],
 				'upc'              => $query->row['upc'],
 				'ean'              => $query->row['ean'],
@@ -64,25 +69,30 @@ class ModelCatalogProduct extends Model {
 
 
 	private function getProductsByIdsFull(array $product_ids) {
-		$ids = array_values(array_unique(array_filter(array_map('intval', $product_ids))));
+		$ids = array_values(array_unique(array_filter(array_map('intval', $product_ids), static function ($id) { return $id > 0; })));
 		if (!$ids) {
 			return array();
 		}
 
-		$id_list = implode(',', $ids);
-		$query = $this->db->query("SELECT DISTINCT p.*, pd.name AS name, pd.description, pd.meta_title, pd.meta_h1, pd.meta_description, pd.meta_keyword, pd.tag, m.name AS manufacturer, (SELECT price FROM " . DB_PREFIX . "product_discount pd2 WHERE pd2.product_id = p.product_id AND pd2.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND pd2.quantity = '1' AND ((pd2.date_start < NOW()) AND (pd2.date_end < '1000-01-01' OR pd2.date_end > NOW())) ORDER BY pd2.priority ASC, pd2.price ASC LIMIT 1) AS discount, (SELECT price FROM " . DB_PREFIX . "product_special ps WHERE ps.product_id = p.product_id AND ps.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ((ps.date_start < NOW()) AND (ps.date_end < '1000-01-01' OR ps.date_end > NOW())) ORDER BY ps.priority ASC, ps.price ASC LIMIT 1) AS special, (SELECT points FROM " . DB_PREFIX . "product_reward pr WHERE pr.product_id = p.product_id AND pr.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "') AS reward, (SELECT ss.name FROM " . DB_PREFIX . "stock_status ss WHERE ss.stock_status_id = p.stock_status_id AND ss.language_id = '" . (int)$this->config->get('config_language_id') . "') AS stock_status, (SELECT AVG(r.rating) FROM " . DB_PREFIX . "review r WHERE r.product_id = p.product_id AND r.status = '1') AS rating, (SELECT COUNT(*) FROM " . DB_PREFIX . "review r2 WHERE r2.product_id = p.product_id AND r2.status = '1') AS reviews FROM " . DB_PREFIX . "product p INNER JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id) INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) LEFT JOIN " . DB_PREFIX . "manufacturer m ON (p.manufacturer_id = m.manufacturer_id) WHERE p.product_id IN (" . $id_list . ") AND pd.language_id = '" . (int)$this->config->get('config_language_id') . "' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY FIELD(p.product_id," . $id_list . ")");
+		\CodeCart\Core\SeoUrlIndex::fromRegistry($this->registry)->prefetch('product_id', $ids);
+
 		$out = array();
-		foreach ($query->rows as $row) {
-			$out[(int)$row['product_id']] = array(
-				'product_id' => $row['product_id'], 'name' => $row['name'], 'description' => $row['description'], 'meta_title' => $row['meta_title'], 'noindex' => $row['noindex'], 'meta_h1' => $row['meta_h1'], 'meta_description' => $row['meta_description'], 'meta_keyword' => $row['meta_keyword'], 'tag' => $row['tag'], 'model' => $row['model'], 'sku' => $row['sku'], 'upc' => $row['upc'], 'ean' => $row['ean'], 'jan' => $row['jan'], 'isbn' => $row['isbn'], 'mpn' => $row['mpn'], 'location' => $row['location'], 'quantity' => $row['quantity'], 'stock_status' => $row['stock_status'], 'image' => $row['image'], 'manufacturer_id' => $row['manufacturer_id'], 'manufacturer' => $row['manufacturer'], 'price' => ($row['discount'] !== null ? $row['discount'] : $row['price']), 'special' => $row['special'], 'reward' => $row['reward'], 'points' => $row['points'], 'tax_class_id' => $row['tax_class_id'], 'tax_display_mode' => isset($row['tax_display_mode']) ? $row['tax_display_mode'] : 'inherit', 'date_available' => $row['date_available'], 'weight' => $row['weight'], 'weight_class_id' => $row['weight_class_id'], 'length' => $row['length'], 'width' => $row['width'], 'height' => $row['height'], 'length_class_id' => $row['length_class_id'], 'subtract' => $row['subtract'], 'rating' => round($row['rating'] === null ? 0 : $row['rating']), 'reviews' => $row['reviews'] ? $row['reviews'] : 0, 'minimum' => $row['minimum'], 'sort_order' => $row['sort_order'], 'status' => $row['status'], 'date_added' => $row['date_added'], 'date_modified' => $row['date_modified'], 'viewed' => $row['viewed']
-			);
+		// Bound each hydration query, including the review aggregate, to the requested IDs.
+		foreach (array_chunk($ids, 500) as $batch) {
+			$id_list = implode(',', $batch);
+			$query = $this->db->query("SELECT DISTINCT p.*, pd.name AS name, pd.description, pd.meta_title, pd.meta_h1, pd.meta_description, pd.meta_keyword, pd.tag, m.name AS manufacturer, (SELECT price FROM " . DB_PREFIX . "product_discount pd2 WHERE pd2.product_id = p.product_id AND pd2.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND pd2.quantity = '1' AND ((pd2.date_start < NOW()) AND (pd2.date_end < '1000-01-01' OR pd2.date_end > NOW())) ORDER BY pd2.priority ASC, pd2.price ASC LIMIT 1) AS discount, (SELECT price FROM " . DB_PREFIX . "product_special ps WHERE ps.product_id = p.product_id AND ps.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ((ps.date_start < NOW()) AND (ps.date_end < '1000-01-01' OR ps.date_end > NOW())) ORDER BY ps.priority ASC, ps.price ASC LIMIT 1) AS special, (SELECT points FROM " . DB_PREFIX . "product_reward pr WHERE pr.product_id = p.product_id AND pr.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "') AS reward, (SELECT ss.name FROM " . DB_PREFIX . "stock_status ss WHERE ss.stock_status_id = p.stock_status_id AND ss.language_id = '" . (int)$this->config->get('config_language_id') . "') AS stock_status, review_stats.rating AS rating, COALESCE(review_stats.reviews, 0) AS reviews FROM " . DB_PREFIX . "product p INNER JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id) INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) LEFT JOIN " . DB_PREFIX . "manufacturer m ON (p.manufacturer_id = m.manufacturer_id) LEFT JOIN (SELECT r.product_id, AVG(r.rating) AS rating, COUNT(*) AS reviews FROM " . DB_PREFIX . "review r WHERE r.product_id IN (" . $id_list . ") AND r.status = '1' GROUP BY r.product_id) review_stats ON (review_stats.product_id = p.product_id) WHERE p.product_id IN (" . $id_list . ") AND pd.language_id = '" . (int)$this->config->get('config_language_id') . "' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY FIELD(p.product_id," . $id_list . ")");
+			foreach ($query->rows as $row) {
+				$out[(int)$row['product_id']] = array(
+					'product_id' => $row['product_id'], 'name' => $row['name'], 'description' => $row['description'], 'meta_title' => $row['meta_title'], 'noindex' => $row['noindex'], 'meta_h1' => $row['meta_h1'], 'meta_description' => $row['meta_description'], 'meta_keyword' => $row['meta_keyword'], 'tag' => $row['tag'], 'model' => $row['model'], 'condition' => isset($row['condition']) ? $row['condition'] : 'new', 'sku' => $row['sku'], 'upc' => $row['upc'], 'ean' => $row['ean'], 'jan' => $row['jan'], 'isbn' => $row['isbn'], 'mpn' => $row['mpn'], 'location' => $row['location'], 'quantity' => $row['quantity'], 'stock_status' => $row['stock_status'], 'image' => $row['image'], 'manufacturer_id' => $row['manufacturer_id'], 'manufacturer' => $row['manufacturer'], 'price' => ($row['discount'] !== null ? $row['discount'] : $row['price']), 'special' => $row['special'], 'reward' => $row['reward'], 'points' => $row['points'], 'tax_class_id' => $row['tax_class_id'], 'tax_display_mode' => isset($row['tax_display_mode']) ? $row['tax_display_mode'] : 'inherit', 'date_available' => $row['date_available'], 'weight' => $row['weight'], 'weight_class_id' => $row['weight_class_id'], 'length' => $row['length'], 'width' => $row['width'], 'height' => $row['height'], 'length_class_id' => $row['length_class_id'], 'subtract' => $row['subtract'], 'rating' => round($row['rating'] === null ? 0 : $row['rating']), 'reviews' => $row['reviews'] ? $row['reviews'] : 0, 'minimum' => $row['minimum'], 'sort_order' => $row['sort_order'], 'status' => $row['status'], 'date_added' => $row['date_added'], 'date_modified' => $row['date_modified'], 'viewed' => $row['viewed']
+				);
+			}
 		}
 		return $out;
 	}
 
 
 	public function getProductCardsByIds(array $product_ids) {
-		$ids = array_values(array_unique(array_filter(array_map('intval', $product_ids))));
+		$ids = array_values(array_unique(array_filter(array_map('intval', $product_ids), static function ($id) { return $id > 0; })));
 		if (!$ids) {
 			return array();
 		}
@@ -90,7 +100,7 @@ class ModelCatalogProduct extends Model {
 		// Product cards keep the historical OpenCart/ocStore getProduct() row contract
 		// (ean, isbn, mpn, date_available, manufacturer, weight, ...). Themes such as
 		// UniShop2 and third-party OCMOD modules read these keys from $result inside
-		// product-list loops. The rows are still hydrated in one batched query.
+		// product-list loops. Rows are hydrated in bounded batches.
 		$rows = $this->getProductsByIdsFull($ids);
 		$products = array();
 		foreach ($ids as $id) {
@@ -125,7 +135,7 @@ class ModelCatalogProduct extends Model {
 		if ($this->config->get('config_noindex_status')) {
 			$sql .= " AND p.noindex > '0'";
 		}
-		$sql .= " ORDER BY p.product_id ASC LIMIT " . $start . "," . $limit;
+		$sql .= ' ORDER BY p.product_id ASC LIMIT ' . $start . ',' . $limit;
 		$query = $this->db->query($sql);
 
 		return $query->rows;
@@ -141,6 +151,13 @@ class ModelCatalogProduct extends Model {
 	}
 
 	public function getProducts($data = array()) {
+		// Honor UniShop2's opt-in stock-first sorting even if its legacy OCMOD
+		// initializer no longer matches the modern product query.
+		$uni_settings = (array)$this->config->get('config_unishop2');
+		$uni_sort_mode = (int)($uni_settings['sort_qty'] ?? 0);
+		$sort_qty = ($uni_sort_mode === 2 || ($uni_sort_mode === 1 && ($data['sort'] ?? '') === 'p.sort_order'))
+			? '(p.quantity > 0) DESC,' : '';
+		$search = $this->buildSearchSource($data);
 		$sql = "SELECT p.product_id, (SELECT AVG(rating) AS total FROM " . DB_PREFIX . "review r1 WHERE r1.product_id = p.product_id AND r1.status = '1' GROUP BY r1.product_id) AS rating, (SELECT price FROM " . DB_PREFIX . "product_discount pd2 WHERE pd2.product_id = p.product_id AND pd2.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND pd2.quantity = '1' AND ((pd2.date_start < NOW()) AND (pd2.date_end < '1000-01-01' OR pd2.date_end > NOW())) ORDER BY pd2.priority ASC, pd2.price ASC LIMIT 1) AS discount, (SELECT price FROM " . DB_PREFIX . "product_special ps WHERE ps.product_id = p.product_id AND ps.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ((ps.date_start < NOW()) AND (ps.date_end < '1000-01-01' OR ps.date_end > NOW())) ORDER BY ps.priority ASC, ps.price ASC LIMIT 1) AS special";
 
 		if (!empty($data['filter_category_id'])) {
@@ -159,7 +176,7 @@ class ModelCatalogProduct extends Model {
 			$sql .= " FROM " . DB_PREFIX . "product p";
 		}
 
-		$sql .= " LEFT JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id) LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE pd.language_id = '" . (int)$this->config->get('config_language_id') . "' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "'";
+		$sql .= " LEFT JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id) LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id)" . $search['join'] . " WHERE pd.language_id = '" . (int)$this->config->get('config_language_id') . "' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "'";
 
 		if (!empty($data['filter_category_id'])) {
 			if (!empty($data['filter_sub_category'])) {
@@ -192,10 +209,7 @@ class ModelCatalogProduct extends Model {
 			}
 		}
 
-		$search_condition = $this->buildSearchCondition($data);
-		if ($search_condition !== '') {
-			$sql .= " AND (" . $search_condition . ")";
-		}
+		$sql .= $search['where'];
 
 		if (!empty($data['filter_manufacturer_id'])) {
 			$sql .= " AND p.manufacturer_id = '" . (int)$data['filter_manufacturer_id'] . "'";
@@ -213,7 +227,41 @@ class ModelCatalogProduct extends Model {
 			'p.date_added'
 		);
 
-		if (isset($data['sort']) && in_array($data['sort'], $sort_data)) {
+		// Default search ordering favors exact identifiers, code fragments and name matches.
+		// Explicit user-selected sorting still takes precedence.
+		$relevance = !empty($data['filter_name'])
+			&& (!isset($data['sort']) || $data['sort'] === 'p.sort_order')
+			&& (!isset($data['order']) || $data['order'] === 'ASC');
+		// Smart Search PRO 1.2.1 prepares ranked IDs, but its legacy sort anchors
+		// do not match this query. Rebuild the order from integers only.
+		$ranked_ids = array();
+		if (!empty($data['smart_search_pro_ids']) && is_array($data['smart_search_pro_ids'])
+			&& $this->config->get('module_smart_search_pro_status')
+			&& ($data['sort'] ?? 'p.sort_order') === 'p.sort_order' && ($data['order'] ?? 'ASC') === 'ASC') {
+			$ranked_ids = array_filter(array_map('intval', $data['smart_search_pro_ids']), static function ($id) { return $id > 0; });
+		}
+		if ($ranked_ids) {
+			$sql .= " ORDER BY FIELD(p.product_id," . implode(',', $ranked_ids) . ")";
+		} elseif ($relevance) {
+			$term = trim(preg_replace('/\s+/u', ' ', (string)$data['filter_name']));
+			$exact = $this->db->escape($term);
+			$prefix = $this->escapeSearchLike($term);
+			$exact_codes = array();
+			foreach (array('model', 'sku', 'upc', 'ean', 'jan', 'isbn', 'mpn') as $field) {
+				$exact_codes[] = "p." . $field . " = '" . $exact . "'";
+			}
+			$sql .= " ORDER BY CASE WHEN " . implode(' OR ', $exact_codes) . " THEN 0 WHEN pd.name = '" . $exact . "' THEN 1";
+			$fragment = \CodeCart\Core\SmartSearch::identifierFragment($term);
+			if ($fragment !== '') {
+				$partial_codes = array();
+				$fragment_like = $this->escapeSearchLike($fragment);
+				foreach (array('model', 'sku', 'upc', 'ean', 'jan', 'isbn', 'mpn') as $field) {
+					$partial_codes[] = "p." . $field . " LIKE '%" . $fragment_like . "%' ESCAPE '='";
+				}
+				$sql .= " WHEN (" . implode(' OR ', $partial_codes) . ") THEN 2";
+			}
+			$sql .= " WHEN pd.name LIKE '" . $prefix . "%' ESCAPE '=' THEN 3 ELSE 4 END, p.sort_order";
+		} elseif (isset($data['sort']) && in_array($data['sort'], $sort_data, true)) {
 			if ($data['sort'] == 'pd.name' || $data['sort'] == 'p.model') {
 				$sql .= " ORDER BY LCASE(" . $data['sort'] . ")";
 			} elseif ($data['sort'] == 'p.price') {
@@ -225,20 +273,25 @@ class ModelCatalogProduct extends Model {
 			$sql .= " ORDER BY p.sort_order";
 		}
 
-		if (isset($data['order']) && ($data['order'] == 'DESC')) {
+		if (isset($data['order']) && ($data['order'] === 'DESC')) {
 			$sql .= " DESC, LCASE(pd.name) DESC";
 		} else {
 			$sql .= " ASC, LCASE(pd.name) ASC";
 		}
 
-		if (isset($data['start']) || isset($data['limit'])) {
-			if ($data['start'] < 0) {
-				$data['start'] = 0;
+		// If UniShop2's optional stock-first sorting was injected, apply its prefix once.
+		// This also keeps the variable initialized for partially matching legacy OCMOD XML.
+		if ($sort_qty !== '') {
+			$order_pos = strrpos($sql, ' ORDER BY ');
+			if ($order_pos !== false && strpos(substr($sql, $order_pos), $sort_qty) === false) {
+				$sql = substr_replace($sql, ' ORDER BY ' . $sort_qty . ' ', $order_pos, strlen(' ORDER BY '));
 			}
+		}
 
-			if ($data['limit'] < 1) {
-				$data['limit'] = 20;
-			}
+		if (isset($data['start']) || isset($data['limit'])) {
+			$data['start'] = max(0, is_scalar($data['start'] ?? null) ? (int)$data['start'] : 0);
+			$data['limit'] = is_scalar($data['limit'] ?? null) ? (int)$data['limit'] : 20;
+			if ($data['limit'] < 1) { $data['limit'] = 20; }
 
 			$sql .= " LIMIT " . (int)$data['start'] . "," . (int)$data['limit'];
 		}
@@ -272,6 +325,19 @@ class ModelCatalogProduct extends Model {
 		}
 
 		$tail = substr($sql, strlen($head));
+		// Native price sorting needs only the effective price. Keep the special
+		// lookup first; COALESCE does not need to evaluate the discount when an
+		// active special exists. Preserve zero prices and modified OCMOD queries.
+		$price_order = ' ORDER BY (CASE WHEN special IS NOT NULL THEN special WHEN discount IS NOT NULL THEN discount ELSE p.price END)';
+		if (strpos($tail, $price_order) !== false) {
+			$other = str_replace($price_order, '', $tail);
+			if (!preg_match('/\b(?:discount|special)\b/i', $other)) {
+				$special = substr($columns['special'], 2, -strlen(' AS special'));
+				$discount = substr($columns['discount'], 2, -strlen(' AS discount'));
+				$tail = str_replace($price_order, ' ORDER BY COALESCE(' . $special . ', ' . $discount . ', p.price)', $tail);
+				unset($columns['special'], $columns['discount']);
+			}
+		}
 		$keep = '';
 		foreach ($columns as $alias => $expression) {
 			if (preg_match('/\b' . $alias . '\b/', $tail)) {
@@ -283,7 +349,9 @@ class ModelCatalogProduct extends Model {
 	}
 
 	public function getProductSpecials($data = array()) {
-		$sql = "SELECT DISTINCT ps.product_id, (SELECT AVG(rating) FROM " . DB_PREFIX . "review r1 WHERE r1.product_id = ps.product_id AND r1.status = '1' GROUP BY r1.product_id) AS rating FROM " . DB_PREFIX . "product_special ps LEFT JOIN " . DB_PREFIX . "product p ON (ps.product_id = p.product_id) LEFT JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id) LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' AND ps.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ((ps.date_start < NOW()) AND (ps.date_end < '1000-01-01' OR ps.date_end > NOW())) GROUP BY ps.product_id";
+		// Deduplicate active offers before joining the uniquely keyed store and
+		// language rows. No arbitrary grouped columns or redundant outer DISTINCT.
+		$sql = "SELECT ps.product_id, (SELECT AVG(rating) FROM " . DB_PREFIX . "review r1 WHERE r1.product_id = ps.product_id AND r1.status = '1' GROUP BY r1.product_id) AS rating FROM (SELECT DISTINCT product_id FROM " . DB_PREFIX . "product_special WHERE customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND date_start < NOW() AND (date_end < '1000-01-01' OR date_end > NOW())) ps INNER JOIN " . DB_PREFIX . "product p ON (ps.product_id = p.product_id) INNER JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id AND pd.language_id = '" . (int)$this->config->get('config_language_id') . "') INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "') WHERE p.status = '1' AND p.date_available <= NOW()";
 
 		$sort_data = array(
 			'pd.name',
@@ -293,9 +361,13 @@ class ModelCatalogProduct extends Model {
 			'p.sort_order'
 		);
 
-		if (isset($data['sort']) && in_array($data['sort'], $sort_data)) {
+		if (isset($data['sort']) && in_array($data['sort'], $sort_data, true)) {
 			if ($data['sort'] == 'pd.name' || $data['sort'] == 'p.model') {
 				$sql .= " ORDER BY LCASE(" . $data['sort'] . ")";
+			} elseif ($data['sort'] == 'ps.price') {
+				// Multiple active offers can have different priorities.
+				// Select the same priority/price winner as product hydration.
+				$sql .= " ORDER BY (SELECT ps_selected.price FROM " . DB_PREFIX . "product_special ps_selected WHERE ps_selected.product_id = ps.product_id AND ps_selected.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ps_selected.date_start < NOW() AND (ps_selected.date_end < '1000-01-01' OR ps_selected.date_end > NOW()) ORDER BY ps_selected.priority ASC, ps_selected.price ASC LIMIT 1)";
 			} else {
 				$sql .= " ORDER BY " . $data['sort'];
 			}
@@ -303,22 +375,28 @@ class ModelCatalogProduct extends Model {
 			$sql .= " ORDER BY p.sort_order";
 		}
 
-		if (isset($data['order']) && ($data['order'] == 'DESC')) {
+		if (isset($data['order']) && ($data['order'] === 'DESC')) {
 			$sql .= " DESC, LCASE(pd.name) DESC";
 		} else {
 			$sql .= " ASC, LCASE(pd.name) ASC";
 		}
 
 		if (isset($data['start']) || isset($data['limit'])) {
-			if ($data['start'] < 0) {
-				$data['start'] = 0;
-			}
-
-			if ($data['limit'] < 1) {
-				$data['limit'] = 20;
-			}
+			$data['start'] = max(0, is_scalar($data['start'] ?? null) ? (int)$data['start'] : 0);
+			$data['limit'] = is_scalar($data['limit'] ?? null) ? (int)$data['limit'] : 20;
+			if ($data['limit'] < 1) { $data['limit'] = 20; }
 
 			$sql .= " LIMIT " . (int)$data['start'] . "," . (int)$data['limit'];
+		}
+
+		// Hydration supplies ratings for the selected IDs. Avoid evaluating
+		// reviews across the entire promotions listing unless sorting needs them.
+		$rating_head = "SELECT ps.product_id, (SELECT AVG(rating) FROM " . DB_PREFIX . "review r1 WHERE r1.product_id = ps.product_id AND r1.status = '1' GROUP BY r1.product_id) AS rating";
+		if (strpos($sql, $rating_head) === 0) {
+			$tail = substr($sql, strlen($rating_head));
+			if (!preg_match('/\brating\b/i', $tail)) {
+				$sql = 'SELECT ps.product_id' . $tail;
+			}
 		}
 
 		$query = $this->db->query($sql);
@@ -328,33 +406,48 @@ class ModelCatalogProduct extends Model {
 	}
 
 
-	public function getLatestProductCards($limit) {
-		$limit = max(1, min(100, (int)$limit));
-		$query = $this->db->query("SELECT p.product_id FROM " . DB_PREFIX . "product p INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.date_added DESC, p.product_id DESC LIMIT " . $limit);
+	private function collectionLanguageJoin(): string {
+		return " INNER JOIN " . DB_PREFIX . "product_description pd ON (pd.product_id = p.product_id AND pd.language_id = '" . (int)$this->config->get('config_language_id') . "')";
+	}
+
+	// All collection APIs share eligibility, order and hydration. The public
+	// native wrappers retain their 100-card cap; legacy callers retain their limit.
+	private function getCollectionCards(string $type, int $limit): array {
+		if ($limit <= 0) { return array(); }
+		switch ($type) {
+			case 'latest':
+				$query = $this->db->query("SELECT p.product_id FROM " . DB_PREFIX . "product p" . $this->collectionLanguageJoin() . " INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.date_added DESC, p.product_id DESC LIMIT " . $limit);
+				break;
+			case 'popular':
+				$query = $this->db->query("SELECT p.product_id FROM " . DB_PREFIX . "product p" . $this->collectionLanguageJoin() . " INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.viewed DESC, p.date_added DESC, p.product_id DESC LIMIT " . $limit);
+				break;
+			case 'bestseller':
+				$query = $this->db->query("SELECT op.product_id, SUM(op.quantity) AS total FROM " . DB_PREFIX . "order_product op INNER JOIN `" . DB_PREFIX . "order` o ON (op.order_id = o.order_id) INNER JOIN `" . DB_PREFIX . "product` p ON (op.product_id = p.product_id)" . $this->collectionLanguageJoin() . " INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE o.order_status_id > '0' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' GROUP BY op.product_id ORDER BY total DESC, op.product_id DESC LIMIT " . $limit);
+				break;
+			default:
+				throw new \InvalidArgumentException('Unknown product collection');
+		}
 		$ids = array();
 		foreach ($query->rows as $row) { $ids[] = (int)$row['product_id']; }
 		return $this->getProductCardsByIds($ids);
+	}
+
+	public function getLatestProductCards($limit) {
+		return $this->getCollectionCards('latest', max(1, min(100, (int)$limit)));
 	}
 
 	public function getPopularProductCards($limit) {
-		$limit = max(1, min(100, (int)$limit));
-		$query = $this->db->query("SELECT p.product_id FROM " . DB_PREFIX . "product p INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.viewed DESC, p.date_added DESC, p.product_id DESC LIMIT " . $limit);
-		$ids = array();
-		foreach ($query->rows as $row) { $ids[] = (int)$row['product_id']; }
-		return $this->getProductCardsByIds($ids);
+		return $this->getCollectionCards('popular', max(1, min(100, (int)$limit)));
 	}
 
 	public function getBestSellerProductCards($limit) {
-		$limit = max(1, min(100, (int)$limit));
-		$query = $this->db->query("SELECT op.product_id, SUM(op.quantity) AS total FROM " . DB_PREFIX . "order_product op INNER JOIN `" . DB_PREFIX . "order` o ON (op.order_id = o.order_id) INNER JOIN `" . DB_PREFIX . "product` p ON (op.product_id = p.product_id) INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE o.order_status_id > '0' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' GROUP BY op.product_id ORDER BY total DESC, op.product_id DESC LIMIT " . $limit);
-		$ids = array();
-		foreach ($query->rows as $row) { $ids[] = (int)$row['product_id']; }
-		return $this->getProductCardsByIds($ids);
+		return $this->getCollectionCards('bestseller', max(1, min(100, (int)$limit)));
 	}
 
 	public function getSpecialProductCards($limit) {
 		$limit = max(1, min(100, (int)$limit));
-		$query = $this->db->query("SELECT DISTINCT ps.product_id, MIN(ps.priority) AS min_priority, MIN(ps.price) AS min_price, p.sort_order FROM " . DB_PREFIX . "product_special ps INNER JOIN " . DB_PREFIX . "product p ON (ps.product_id = p.product_id) INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' AND ps.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ((ps.date_start < NOW()) AND (ps.date_end < '1000-01-01' OR ps.date_end > NOW())) GROUP BY ps.product_id, p.sort_order ORDER BY p.sort_order ASC, min_priority ASC, min_price ASC, ps.product_id ASC LIMIT " . $limit);
+		// Rank the actual active priority-winning offer, not independent minima.
+		$query = $this->db->query("SELECT ps.product_id FROM " . DB_PREFIX . "product_special ps INNER JOIN " . DB_PREFIX . "product p ON (ps.product_id = p.product_id)" . $this->collectionLanguageJoin() . " INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' AND ps.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ((ps.date_start < NOW()) AND (ps.date_end < '1000-01-01' OR ps.date_end > NOW())) AND ps.product_special_id = (SELECT ps_selected.product_special_id FROM " . DB_PREFIX . "product_special ps_selected WHERE ps_selected.product_id = ps.product_id AND ps_selected.customer_group_id = ps.customer_group_id AND ps_selected.date_start < NOW() AND (ps_selected.date_end < '1000-01-01' OR ps_selected.date_end > NOW()) ORDER BY ps_selected.priority ASC, ps_selected.price ASC, ps_selected.product_special_id ASC LIMIT 1) ORDER BY p.sort_order ASC, ps.priority ASC, ps.price ASC, ps.product_id ASC LIMIT " . $limit);
 		$ids = array();
 		foreach ($query->rows as $row) { $ids[] = (int)$row['product_id']; }
 		return $this->getProductCardsByIds($ids);
@@ -369,9 +462,9 @@ class ModelCatalogProduct extends Model {
 		}
 
 		if ($include_sub_categories) {
-			$sql = "SELECT DISTINCT p.product_id, p.sort_order FROM " . DB_PREFIX . "category_path cp INNER JOIN " . DB_PREFIX . "product_to_category p2c ON (cp.category_id = p2c.category_id) INNER JOIN `" . DB_PREFIX . "product` p ON (p2c.product_id = p.product_id) INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE cp.path_id = '" . $category_id . "'";
+			$sql = "SELECT DISTINCT p.product_id, p.sort_order FROM " . DB_PREFIX . "category_path cp INNER JOIN " . DB_PREFIX . "product_to_category p2c ON (cp.category_id = p2c.category_id) INNER JOIN `" . DB_PREFIX . "product` p ON (p2c.product_id = p.product_id)" . $this->collectionLanguageJoin() . " INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE cp.path_id = '" . $category_id . "'";
 		} else {
-			$sql = "SELECT DISTINCT p.product_id, p.sort_order FROM " . DB_PREFIX . "product_to_category p2c INNER JOIN `" . DB_PREFIX . "product` p ON (p2c.product_id = p.product_id) INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p2c.category_id = '" . $category_id . "'";
+			$sql = "SELECT DISTINCT p.product_id, p.sort_order FROM " . DB_PREFIX . "product_to_category p2c INNER JOIN `" . DB_PREFIX . "product` p ON (p2c.product_id = p.product_id)" . $this->collectionLanguageJoin() . " INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p2c.category_id = '" . $category_id . "'";
 		}
 		$sql .= " AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.sort_order ASC, p.product_id DESC LIMIT " . $limit;
 		$query = $this->db->query($sql);
@@ -388,7 +481,7 @@ class ModelCatalogProduct extends Model {
 		if ($manufacturer_id < 1) {
 			return array();
 		}
-		$query = $this->db->query("SELECT p.product_id FROM `" . DB_PREFIX . "product` p INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.manufacturer_id = '" . $manufacturer_id . "' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.sort_order ASC, p.product_id DESC LIMIT " . $limit);
+		$query = $this->db->query("SELECT p.product_id FROM `" . DB_PREFIX . "product` p" . $this->collectionLanguageJoin() . " INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.manufacturer_id = '" . $manufacturer_id . "' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.sort_order ASC, p.product_id DESC LIMIT " . $limit);
 		$ids = array();
 		foreach ($query->rows as $row) {
 			$ids[] = (int)$row['product_id'];
@@ -396,56 +489,30 @@ class ModelCatalogProduct extends Model {
 		return $ids;
 	}
 
-	public function getLatestProducts($limit) {
-		$product_data = $this->cache->get('product.latest.' . (int)$this->config->get('config_language_id') . '.' . (int)$this->config->get('config_store_id') . '.' . $this->config->get('config_customer_group_id') . '.' . (int)$limit);
-
+	// Keep the historical keyed result and language/store/group-specific cache keys.
+	private function getCachedCollection(string $type, int $limit): array {
+		$key = 'product.' . $type . '.' . (int)$this->config->get('config_language_id') . '.' . (int)$this->config->get('config_store_id') . '.' . $this->config->get('config_customer_group_id') . '.' . $limit;
+		$product_data = $this->cache->get($key);
 		if ($product_data === false || $product_data === null) {
 			$product_data = array();
-			$query = $this->db->query("SELECT p.product_id FROM " . DB_PREFIX . "product p LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.date_added DESC LIMIT " . (int)$limit);
-
-			foreach ($query->rows as $result) {
-				$product_data[$result['product_id']] = $this->getProduct($result['product_id']);
+			foreach ($this->getCollectionCards($type, $limit) as $product) {
+				$product_data[(int)$product['product_id']] = $product;
 			}
-
-			$this->cache->set('product.latest.' . (int)$this->config->get('config_language_id') . '.' . (int)$this->config->get('config_store_id') . '.' . $this->config->get('config_customer_group_id') . '.' . (int)$limit, $product_data);
+			$this->cache->set($key, $product_data);
 		}
-
 		return $product_data;
+	}
+
+	public function getLatestProducts($limit) {
+		return $this->getCachedCollection('latest', (int)$limit);
 	}
 
 	public function getPopularProducts($limit) {
-		$product_data = $this->cache->get('product.popular.' . (int)$this->config->get('config_language_id') . '.' . (int)$this->config->get('config_store_id') . '.' . $this->config->get('config_customer_group_id') . '.' . (int)$limit);
-	
-		if ($product_data === false || $product_data === null) {
-			$product_data = array();
-			$query = $this->db->query("SELECT p.product_id FROM " . DB_PREFIX . "product p LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' ORDER BY p.viewed DESC, p.date_added DESC LIMIT " . (int)$limit);
-	
-			foreach ($query->rows as $result) {
-				$product_data[$result['product_id']] = $this->getProduct($result['product_id']);
-			}
-			
-			$this->cache->set('product.popular.' . (int)$this->config->get('config_language_id') . '.' . (int)$this->config->get('config_store_id') . '.' . $this->config->get('config_customer_group_id') . '.' . (int)$limit, $product_data);
-		}
-		
-		return $product_data;
+		return $this->getCachedCollection('popular', (int)$limit);
 	}
 
 	public function getBestSellerProducts($limit) {
-		$product_data = $this->cache->get('product.bestseller.' . (int)$this->config->get('config_language_id') . '.' . (int)$this->config->get('config_store_id') . '.' . $this->config->get('config_customer_group_id') . '.' . (int)$limit);
-
-		if ($product_data === false || $product_data === null) {
-			$product_data = array();
-
-			$query = $this->db->query("SELECT op.product_id, SUM(op.quantity) AS total FROM " . DB_PREFIX . "order_product op LEFT JOIN `" . DB_PREFIX . "order` o ON (op.order_id = o.order_id) LEFT JOIN `" . DB_PREFIX . "product` p ON (op.product_id = p.product_id) LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE o.order_status_id > '0' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' GROUP BY op.product_id ORDER BY total DESC LIMIT " . (int)$limit);
-
-			foreach ($query->rows as $result) {
-				$product_data[$result['product_id']] = $this->getProduct($result['product_id']);
-			}
-
-			$this->cache->set('product.bestseller.' . (int)$this->config->get('config_language_id') . '.' . (int)$this->config->get('config_store_id') . '.' . $this->config->get('config_customer_group_id') . '.' . (int)$limit, $product_data);
-		}
-
-		return $product_data;
+		return $this->getCachedCollection('bestseller', (int)$limit);
 	}
 
 	public function getProductCardAttributes(array $product_ids, $limit = 3) {
@@ -477,31 +544,49 @@ class ModelCatalogProduct extends Model {
 	}
 
 	public function getProductAttributes($product_id) {
-		$product_attribute_group_data = array();
+		$attributes = $this->getProductAttributesByProductIds(array((int)$product_id));
 
-		$product_attribute_group_query = $this->db->query("SELECT ag.attribute_group_id, agd.name FROM " . DB_PREFIX . "product_attribute pa LEFT JOIN " . DB_PREFIX . "attribute a ON (pa.attribute_id = a.attribute_id) LEFT JOIN " . DB_PREFIX . "attribute_group ag ON (a.attribute_group_id = ag.attribute_group_id) LEFT JOIN " . DB_PREFIX . "attribute_group_description agd ON (ag.attribute_group_id = agd.attribute_group_id) WHERE pa.product_id = '" . (int)$product_id . "' AND agd.language_id = '" . (int)$this->config->get('config_language_id') . "' GROUP BY ag.attribute_group_id ORDER BY ag.sort_order, agd.name");
+		return isset($attributes[(int)$product_id]) ? $attributes[(int)$product_id] : array();
+	}
 
-		foreach ($product_attribute_group_query->rows as $product_attribute_group) {
-			$product_attribute_data = array();
+	/**
+	 * Attribute groups for several products in two queries, keyed by product id.
+	 * Groups keep the former per-product selection (any language row) and order.
+	 */
+	public function getProductAttributesByProductIds(array $product_ids) {
+		$ids = array_values(array_unique(array_filter(array_map('intval', $product_ids))));
+		if (!$ids) {
+			return array();
+		}
 
-			$product_attribute_query = $this->db->query("SELECT a.attribute_id, ad.name, pa.text FROM " . DB_PREFIX . "product_attribute pa LEFT JOIN " . DB_PREFIX . "attribute a ON (pa.attribute_id = a.attribute_id) LEFT JOIN " . DB_PREFIX . "attribute_description ad ON (a.attribute_id = ad.attribute_id) WHERE pa.product_id = '" . (int)$product_id . "' AND a.attribute_group_id = '" . (int)$product_attribute_group['attribute_group_id'] . "' AND ad.language_id = '" . (int)$this->config->get('config_language_id') . "' AND pa.language_id = '" . (int)$this->config->get('config_language_id') . "' ORDER BY a.sort_order, ad.name");
+		$id_list = implode(',', $ids);
+		$language_id = (int)$this->config->get('config_language_id');
 
-			foreach ($product_attribute_query->rows as $product_attribute) {
-				$product_attribute_data[] = array(
-					'attribute_id' => $product_attribute['attribute_id'],
-					'name'         => $product_attribute['name'],
-					'text'         => $product_attribute['text']
-				);
-			}
+		$product_attribute_group_query = $this->db->query("SELECT pa.product_id, ag.attribute_group_id, agd.name FROM " . DB_PREFIX . "product_attribute pa LEFT JOIN " . DB_PREFIX . "attribute a ON (pa.attribute_id = a.attribute_id) LEFT JOIN " . DB_PREFIX . "attribute_group ag ON (a.attribute_group_id = ag.attribute_group_id) LEFT JOIN " . DB_PREFIX . "attribute_group_description agd ON (ag.attribute_group_id = agd.attribute_group_id) WHERE pa.product_id IN (" . $id_list . ") AND agd.language_id = '" . $language_id . "' GROUP BY pa.product_id, ag.attribute_group_id ORDER BY ag.sort_order, agd.name");
 
-			$product_attribute_group_data[] = array(
-				'attribute_group_id' => $product_attribute_group['attribute_group_id'],
-				'name'               => $product_attribute_group['name'],
-				'attribute'          => $product_attribute_data
+		$product_attribute_query = $this->db->query("SELECT pa.product_id, a.attribute_group_id, a.attribute_id, ad.name, pa.text FROM " . DB_PREFIX . "product_attribute pa LEFT JOIN " . DB_PREFIX . "attribute a ON (pa.attribute_id = a.attribute_id) LEFT JOIN " . DB_PREFIX . "attribute_description ad ON (a.attribute_id = ad.attribute_id) WHERE pa.product_id IN (" . $id_list . ") AND ad.language_id = '" . $language_id . "' AND pa.language_id = '" . $language_id . "' ORDER BY a.sort_order, ad.name");
+
+		$attributes_by_group = array();
+		foreach ($product_attribute_query->rows as $product_attribute) {
+			$attributes_by_group[(int)$product_attribute['product_id']][(int)$product_attribute['attribute_group_id']][] = array(
+				'attribute_id' => $product_attribute['attribute_id'],
+				'name'         => $product_attribute['name'],
+				'text'         => $product_attribute['text']
 			);
 		}
 
-		return $product_attribute_group_data;
+		$product_attribute_data = array();
+		foreach ($product_attribute_group_query->rows as $product_attribute_group) {
+			$product_id = (int)$product_attribute_group['product_id'];
+			$attribute_group_id = (int)$product_attribute_group['attribute_group_id'];
+			$product_attribute_data[$product_id][] = array(
+				'attribute_group_id' => $product_attribute_group['attribute_group_id'],
+				'name'               => $product_attribute_group['name'],
+				'attribute'          => isset($attributes_by_group[$product_id][$attribute_group_id]) ? $attributes_by_group[$product_id][$attribute_group_id] : array()
+			);
+		}
+
+		return $product_attribute_data;
 	}
 
 	public function getProductOptions($product_id) {
@@ -526,6 +611,16 @@ class ModelCatalogProduct extends Model {
 				'weight_prefix' => $product_option_value['weight_prefix']
 			);
 		}
+		$localizedDefaults = array();
+		if ((int)$this->config->get('codecart_presentation_schema_version') >= 46) {
+			$optionIds = array_values(array_unique(array_map('intval', array_column($product_option_query->rows, 'product_option_id'))));
+			if ($optionIds) {
+				$translations = $this->db->query("SELECT product_option_id, value FROM `" . DB_PREFIX . "codecart_product_option_translation` WHERE language_id = '" . (int)$this->config->get('config_language_id') . "' AND product_option_id IN (" . implode(',', $optionIds) . ")")->rows;
+				foreach ($translations as $row) {
+					$localizedDefaults[(int)$row['product_option_id']] = (string)$row['value'];
+				}
+			}
+		}
 		foreach ($product_option_query->rows as $product_option) {
 			$id = (int)$product_option['product_option_id'];
 			$product_option_data[] = array(
@@ -534,7 +629,7 @@ class ModelCatalogProduct extends Model {
 				'option_id' => $product_option['option_id'],
 				'name' => $product_option['name'],
 				'type' => $product_option['type'],
-				'value' => $product_option['value'],
+				'value' => in_array((string)$product_option['type'], array('text', 'textarea'), true) && array_key_exists($id, $localizedDefaults) ? $localizedDefaults[$id] : $product_option['value'],
 				'required' => $product_option['required']
 			);
 		}
@@ -590,7 +685,7 @@ class ModelCatalogProduct extends Model {
 			'quantity' => $quantity,
 			'regular' => $regular,
 			'current' => $current,
-			'is_special' => ($equal === null && $special->num_rows && abs($regular - $current) > 0.00001),
+			'is_special' => ($equal === null && $special->num_rows && ($regular - $current) > 0.00001),
 			'tax_class_id' => (int)$product_query->row['tax_class_id'],
 			'tax_display_mode' => isset($product_query->row['tax_display_mode']) ? (string)$product_query->row['tax_display_mode'] : 'inherit'
 		);
@@ -607,14 +702,11 @@ class ModelCatalogProduct extends Model {
         // to the parent, "custom" supplies the category template, and
         // "disabled" stops category inheritance completely.
         $category_blocks = array();
-        $category_id = 0;
-        try {
-            $cat = $this->db->query("SELECT category_id FROM " . DB_PREFIX . "product_to_category WHERE product_id='" . $product_id . "' ORDER BY main_category DESC, category_id ASC LIMIT 1");
-            if ($cat->num_rows) { $category_id = (int)$cat->row['category_id']; }
-        } catch (\Throwable $e) {
-            $cat = $this->db->query("SELECT category_id FROM " . DB_PREFIX . "product_to_category WHERE product_id='" . $product_id . "' ORDER BY category_id ASC LIMIT 1");
-            if ($cat->num_rows) { $category_id = (int)$cat->row['category_id']; }
+        $compat = $this->registry->get('codecart_compat');
+        if (!$compat instanceof \CodeCart\Core\CompatibilityLayer) {
+            $compat = new \CodeCart\Core\CompatibilityLayer($this->registry);
         }
+        $category_id = $compat->getMainCategoryId($product_id);
         if ($category_id) {
             $category_query = $this->db->query("SELECT cp.path_id, marker.mode, lang.data FROM " . DB_PREFIX . "category_path cp INNER JOIN " . DB_PREFIX . "codecart_purchase_block marker ON (marker.owner_type='category' AND marker.owner_id=cp.path_id AND marker.language_id='0') LEFT JOIN " . DB_PREFIX . "codecart_purchase_block lang ON (lang.owner_type='category' AND lang.owner_id=cp.path_id AND lang.language_id='" . $language_id . "') WHERE cp.category_id='" . $category_id . "' ORDER BY cp.level DESC");
             foreach ($category_query->rows as $category_row) {
@@ -624,10 +716,9 @@ class ModelCatalogProduct extends Model {
                     // Category "disabled" suppresses only inherited category content.
                     // An explicit product-level custom selection has higher priority and
                     // is still rendered. This keeps inheritance additive and predictable.
-                    $category_blocks = array();
                     break;
                 }
-                $category_blocks = isset($category_row['data']) && $category_row['data'] !== null ? \CodeCart\Core\PurchaseBlocks::decode($category_row['data']) : array();
+                $category_blocks = isset($category_row['data']) ? \CodeCart\Core\PurchaseBlocks::decode($category_row['data']) : array();
                 break;
             }
         }
@@ -686,14 +777,19 @@ class ModelCatalogProduct extends Model {
 		return $product_data;
 	}
 
-	public function getProductLayoutId($product_id) {
-		$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "product_to_layout WHERE product_id = '" . (int)$product_id . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "'");
+	// The four layout positions ask for the same entity layout in one request.
+	private $layout_ids = array();
 
-		if ($query->num_rows) {
-			return (int)$query->row['layout_id'];
-		} else {
-			return 0;
+	public function getProductLayoutId($product_id) {
+		$key = (int)$this->config->get('config_store_id') . ':' . (int)$product_id;
+
+		if (!array_key_exists($key, $this->layout_ids)) {
+			$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "product_to_layout WHERE product_id = '" . (int)$product_id . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "'");
+
+			$this->layout_ids[$key] = $query->num_rows ? (int)$query->row['layout_id'] : 0;
 		}
+
+		return $this->layout_ids[$key];
 	}
 
 	public function getCategories($product_id) {
@@ -754,26 +850,33 @@ class ModelCatalogProduct extends Model {
 		return $counts;
 	}
 
-	public function getSearchSuggestionTerms($limit = 400) {
-		$limit = max(50, min(600, (int)$limit));
-		$product_limit = min(300, $limit);
-		$manufacturer_limit = min(100, max(0, $limit - $product_limit));
-		$category_limit = max(0, $limit - $product_limit - $manufacturer_limit);
-		$terms = array();
-		$query = $this->db->query("SELECT pd.name AS term FROM " . DB_PREFIX . "product p INNER JOIN " . DB_PREFIX . "product_description pd ON (pd.product_id=p.product_id AND pd.language_id='" . (int)$this->config->get('config_language_id') . "') INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p2s.product_id=p.product_id AND p2s.store_id='" . (int)$this->config->get('config_store_id') . "') WHERE p.status='1' AND p.date_available<=NOW() ORDER BY p.viewed DESC,p.date_added DESC LIMIT " . (int)$product_limit);
-		foreach ($query->rows as $row) if (trim((string)$row['term'])!=='') $terms[]=(string)$row['term'];
-		if ($manufacturer_limit) {
-			$query=$this->db->query("SELECT m.name AS term FROM " . DB_PREFIX . "manufacturer m INNER JOIN " . DB_PREFIX . "manufacturer_to_store m2s ON (m2s.manufacturer_id=m.manufacturer_id AND m2s.store_id='" . (int)$this->config->get('config_store_id') . "') ORDER BY m.sort_order,m.name LIMIT " . (int)$manufacturer_limit);
-			foreach($query->rows as $row) if(trim((string)$row['term'])!=='') $terms[]=(string)$row['term'];
+	/**
+	 * Every word of the product, manufacturer and category names of this store and language,
+	 * with how often it occurs. Cached under the "product." prefix, so any product save drops it.
+	 */
+	public function getSearchVocabulary() {
+		$language_id = (int)$this->config->get('config_language_id');
+		$store_id = (int)$this->config->get('config_store_id');
+		$key = 'product.search_vocabulary.' . $language_id . '.' . $store_id . '.multilingual';
+		$vocabulary = $this->cache->get($key);
+
+		if (!is_array($vocabulary)) {
+			$texts = array();
+			$query = $this->db->query("SELECT pd.name AS term FROM " . DB_PREFIX . "product p INNER JOIN " . DB_PREFIX . "product_description pd ON (pd.product_id = p.product_id) INNER JOIN " . DB_PREFIX . "product_to_store p2s ON (p2s.product_id = p.product_id AND p2s.store_id = '" . $store_id . "') WHERE p.status = '1' AND p.date_available <= NOW() LIMIT 30000");
+			foreach ($query->rows as $row) { $texts[] = (string)$row['term']; }
+			$query = $this->db->query("SELECT m.name AS term FROM " . DB_PREFIX . "manufacturer m INNER JOIN " . DB_PREFIX . "manufacturer_to_store m2s ON (m2s.manufacturer_id = m.manufacturer_id AND m2s.store_id = '" . $store_id . "') LIMIT 2000");
+			foreach ($query->rows as $row) { $texts[] = (string)$row['term']; }
+			$query = $this->db->query("SELECT cd.name AS term FROM " . DB_PREFIX . "category c INNER JOIN " . DB_PREFIX . "category_description cd ON (cd.category_id = c.category_id AND cd.language_id = '" . $language_id . "') INNER JOIN " . DB_PREFIX . "category_to_store c2s ON (c2s.category_id = c.category_id AND c2s.store_id = '" . $store_id . "') WHERE c.status = '1' LIMIT 5000");
+			foreach ($query->rows as $row) { $texts[] = (string)$row['term']; }
+			$vocabulary = \CodeCart\Core\SmartSearch::vocabulary($texts);
+			$this->cache->set($key, $vocabulary);
 		}
-		if ($category_limit) {
-			$query=$this->db->query("SELECT cd.name AS term FROM " . DB_PREFIX . "category c INNER JOIN " . DB_PREFIX . "category_description cd ON (cd.category_id=c.category_id AND cd.language_id='" . (int)$this->config->get('config_language_id') . "') INNER JOIN " . DB_PREFIX . "category_to_store c2s ON (c2s.category_id=c.category_id AND c2s.store_id='" . (int)$this->config->get('config_store_id') . "') WHERE c.status='1' ORDER BY c.sort_order,cd.name LIMIT " . (int)$category_limit);
-			foreach($query->rows as $row) if(trim((string)$row['term'])!=='') $terms[]=(string)$row['term'];
-		}
-		return array_values(array_unique($terms));
+
+		return $vocabulary;
 	}
 
 	public function getTotalProducts($data = array()) {
+		$search = $this->buildSearchSource($data);
 		$sql = "SELECT COUNT(DISTINCT p.product_id) AS total";
 
 		if (!empty($data['filter_category_id'])) {
@@ -792,7 +895,7 @@ class ModelCatalogProduct extends Model {
 			$sql .= " FROM " . DB_PREFIX . "product p";
 		}
 
-		$sql .= " LEFT JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id) LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE pd.language_id = '" . (int)$this->config->get('config_language_id') . "' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "'";
+		$sql .= " LEFT JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id) LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id)" . $search['join'] . " WHERE pd.language_id = '" . (int)$this->config->get('config_language_id') . "' AND p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "'";
 
 		if (!empty($data['filter_category_id'])) {
 			if (!empty($data['filter_sub_category'])) {
@@ -825,10 +928,7 @@ class ModelCatalogProduct extends Model {
 			}
 		}
 
-		$search_condition = $this->buildSearchCondition($data);
-		if ($search_condition !== '') {
-			$sql .= " AND (" . $search_condition . ")";
-		}
+		$sql .= $search['where'];
 
 		if (!empty($data['filter_manufacturer_id'])) {
 			$sql .= " AND p.manufacturer_id = '" . (int)$data['filter_manufacturer_id'] . "'";
@@ -840,66 +940,141 @@ class ModelCatalogProduct extends Model {
 	}
 
 
-	private function buildSearchCondition($data) {
-		$clauses = array();
-		$name = isset($data['filter_name']) ? trim(preg_replace('/\s+/u', ' ', (string)$data['filter_name'])) : '';
+	/** Escape literal LIKE metacharacters with an explicit SQL escape character. */
+	private function escapeSearchLike($value) {
+		return $this->db->escape(strtr((string)$value, array('=' => '==', '%' => '=%', '_' => '=_')));
+	}
+
+	/**
+	 * Products matching a search are collected by one indexed lookup per kind of match
+	 * (names, codes, manufacturers, categories, tags). A single OR across all of them cannot
+	 * use any index and forces a scan of the whole catalog for every query.
+	 *
+	 * The matching ids are resolved once and passed to the listing as a PK list; the count
+	 * and the page query of one request share the result. When too many products match,
+	 * the lookups are joined as a derived table instead.
+	 *
+	 * Returns array('join' => SQL placed before WHERE, 'where' => extra WHERE condition).
+	 * Code columns are compared without LCASE(): their collation is case-insensitive, and
+	 * a function around the column would prevent the index lookup.
+	 */
+	private function buildSearchSource($data) {
+		$language_id = (int)$this->config->get('config_language_id');
+		$store_id = (int)$this->config->get('config_store_id');
+		$selects = array();
+		$name = isset($data['filter_name']) ? trim(preg_replace('/\s+/u', ' ', html_entity_decode((string)$data['filter_name'], ENT_QUOTES, 'UTF-8'))) : '';
 		$tag = isset($data['filter_tag']) ? trim(preg_replace('/\s+/u', ' ', (string)$data['filter_tag'])) : '';
 
 		if ($name !== '') {
-			$name_words = preg_split('/\s+/u', $name, -1, PREG_SPLIT_NO_EMPTY);
-			$name_parts = array();
-			foreach ($name_words as $word) {
-				if (utf8_strlen($word) >= 2) {
-					$name_parts[] = "pd.name LIKE '%" . $this->db->escape($word) . "%'";
-				}
+			// Synonyms are language-scoped, opt-in, and never replace the user's original query.
+			$synonym_text = (string)$this->config->get('codecart_search_synonyms_' . $language_id);
+			$synonyms = $synonym_text !== '' ? \CodeCart\Core\SmartSearch::parseSynonyms($synonym_text) : array();
+			$name_clauses = array();
+			$readings = \CodeCart\Core\SmartSearch::wordGroups($name);
+			if ($synonyms) {
+				$readings = array_merge($readings, \CodeCart\Core\SmartSearch::synonymWordGroups($name, $synonyms));
 			}
-			if ($name_parts) {
-				$clauses[] = '(' . implode(' AND ', $name_parts) . ')';
+			foreach ($readings as $words) {
+				$name_parts = array();
+				foreach ($words as $word) {
+					$name_parts[] = "pd_n.name LIKE '%" . $this->escapeSearchLike($word) . "%' ESCAPE '='";
+				}
+				$name_clauses[] = '(' . implode(' AND ', $name_parts) . ')';
+			}
+			if ($name_clauses) {
+				$selects[] = "SELECT pd_n.product_id FROM " . DB_PREFIX . "product_description pd_n INNER JOIN " . DB_PREFIX . "product_to_store p2s_n ON (p2s_n.product_id=pd_n.product_id AND p2s_n.store_id='" . $store_id . "') WHERE (" . implode(' OR ', $name_clauses) . ")";
+			}
+
+			// A completed, explicitly enabled index can match words across titles,
+			// attributes, tags and codes without scanning every attribute value.
+			if ($this->config->get('codecart_search_index_status') && $this->config->get('codecart_search_attributes_status')) {
+				$indexed = \CodeCart\Core\SearchIndex::matchingSelectAllLanguages($this->db, $store_id, $name, $synonyms);
+				if ($indexed !== '') {
+					$selects[] = $indexed;
+				}
 			}
 
 			// Description search is opt-in and still requires a meaningful query.
 			if (!empty($data['filter_description']) && utf8_strlen($name) >= 2) {
-				$clauses[] = "pd.description LIKE '%" . $this->db->escape($name) . "%'";
+				$selects[] = "SELECT pd_d.product_id FROM " . DB_PREFIX . "product_description pd_d WHERE pd_d.language_id = '" . $language_id . "' AND pd_d.description LIKE '%" . $this->escapeSearchLike($name) . "%' ESCAPE '='";
 			}
 
 			// Exact identifiers stay useful even for very short stock/model codes.
 			$identifier = $this->db->escape(utf8_strtolower($name));
-			$clauses[] = "LCASE(p.model) = '" . $identifier . "'";
-			$clauses[] = "LCASE(p.sku) = '" . $identifier . "'";
-			$clauses[] = "LCASE(p.upc) = '" . $identifier . "'";
-			$clauses[] = "LCASE(p.ean) = '" . $identifier . "'";
-			$clauses[] = "LCASE(p.jan) = '" . $identifier . "'";
-			$clauses[] = "LCASE(p.isbn) = '" . $identifier . "'";
-			$clauses[] = "LCASE(p.mpn) = '" . $identifier . "'";
+			$code_clauses = array();
+			foreach (array('model', 'sku', 'upc', 'ean', 'jan', 'isbn', 'mpn') as $code_field) {
+				$code_clauses[] = "p_c." . $code_field . " = '" . $identifier . "'";
+			}
+			$selects[] = "SELECT p_c.product_id FROM " . DB_PREFIX . "product p_c WHERE " . implode(' OR ', $code_clauses);
+
+			// Allow bounded numeric/code fragments (786 inside HM-786).
+			// Infix LIKE is intentionally limited because it cannot use a B-tree index.
+			$fragment = \CodeCart\Core\SmartSearch::identifierFragment($name);
+			if ($fragment !== '') {
+				$fragment_like = $this->escapeSearchLike($fragment);
+				$fragment_clauses = array();
+				foreach (array('model', 'sku', 'upc', 'ean', 'jan', 'isbn', 'mpn') as $field) {
+					$fragment_clauses[] = "p_f." . $field . " LIKE '%" . $fragment_like . "%' ESCAPE '='";
+				}
+				$selects[] = "SELECT p_f.product_id FROM " . DB_PREFIX . "product p_f WHERE " . implode(' OR ', $fragment_clauses);
+			}
+
+			// "FTH 062" and "FTH-062" find the product whose model is FTH062 and the other way round.
+			$compact = \CodeCart\Core\SmartSearch::compactCode($name);
+			if ($compact !== '') {
+				$compact_clauses = array();
+				foreach (array('model', 'sku', 'mpn') as $code_field) {
+					$compact_clauses[] = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(p_k." . $code_field . "), '-', ''), ' ', ''), '.', ''), '/', ''), '+', '') = '" . $this->db->escape($compact) . "'";
+				}
+				$selects[] = "SELECT p_k.product_id FROM " . DB_PREFIX . "product p_k WHERE " . implode(' OR ', $compact_clauses);
+			}
 
 			// Category/manufacturer substring search is useful, but only for non-trivial phrases.
 			// This prevents one-letter queries from returning entire categories.
 			if (utf8_strlen($name) >= 3) {
-				$escaped_name = $this->db->escape($name);
-				$clauses[] = "EXISTS (SELECT 1 FROM " . DB_PREFIX . "manufacturer m_search WHERE m_search.manufacturer_id = p.manufacturer_id AND m_search.name LIKE '%" . $escaped_name . "%')";
-				$clauses[] = "EXISTS (SELECT 1 FROM " . DB_PREFIX . "product_to_category p2c_search INNER JOIN " . DB_PREFIX . "category_description cd_search ON (cd_search.category_id = p2c_search.category_id AND cd_search.language_id = '" . (int)$this->config->get('config_language_id') . "') INNER JOIN " . DB_PREFIX . "category_to_store c2s_search ON (c2s_search.category_id = p2c_search.category_id AND c2s_search.store_id = '" . (int)$this->config->get('config_store_id') . "') WHERE p2c_search.product_id = p.product_id AND cd_search.name LIKE '%" . $escaped_name . "%')";
+				$escaped_name = $this->escapeSearchLike($name);
+				$selects[] = "SELECT p_m.product_id FROM " . DB_PREFIX . "product p_m WHERE p_m.manufacturer_id IN (SELECT m_search.manufacturer_id FROM " . DB_PREFIX . "manufacturer m_search WHERE m_search.name LIKE '%" . $escaped_name . "%' ESCAPE '=')";
+				$selects[] = "SELECT p2c_search.product_id FROM " . DB_PREFIX . "product_to_category p2c_search WHERE p2c_search.category_id IN (SELECT cd_search.category_id FROM " . DB_PREFIX . "category_description cd_search INNER JOIN " . DB_PREFIX . "category_to_store c2s_search ON (c2s_search.category_id = cd_search.category_id AND c2s_search.store_id = '" . $store_id . "') WHERE cd_search.language_id = '" . $language_id . "' AND cd_search.name LIKE '%" . $escaped_name . "%' ESCAPE '=')";
 			}
 		}
 
 		if ($tag !== '') {
-			$tag_words = preg_split('/\s+/u', $tag, -1, PREG_SPLIT_NO_EMPTY);
 			$tag_parts = array();
-			foreach ($tag_words as $word) {
+			foreach (preg_split('/\s+/u', $tag, -1, PREG_SPLIT_NO_EMPTY) as $word) {
 				if (utf8_strlen($word) >= 2) {
-					$tag_parts[] = "pd.tag LIKE '%" . $this->db->escape($word) . "%'";
+					$tag_parts[] = "pd_t.tag LIKE '%" . $this->escapeSearchLike($word) . "%' ESCAPE '='";
 				}
 			}
 			if ($tag_parts) {
-				$clauses[] = '(' . implode(' AND ', $tag_parts) . ')';
+				$selects[] = "SELECT pd_t.product_id FROM " . DB_PREFIX . "product_description pd_t WHERE pd_t.language_id = '" . $language_id . "' AND " . implode(' AND ', $tag_parts);
 			}
 		}
 
 		// A non-empty query with no meaningful searchable clause must never broaden to all products.
-		if (!$clauses && ($name !== '' || $tag !== '')) {
-			return '1 = 0';
+		if (!$selects && $tag !== '') {
+			return array('join' => '', 'where' => ' AND 1 = 0');
 		}
 
-		return implode(' OR ', $clauses);
+		if (!$selects) {
+			return array('join' => '', 'where' => '');
+		}
+
+		$union = '(' . implode(') UNION (', $selects) . ')';
+		$key = md5($union);
+		if (!isset(self::$search_ids[$key])) {
+			$ids = array();
+			$query = $this->db->query($union . " LIMIT " . (self::SEARCH_ID_LIMIT + 1));
+			foreach ($query->rows as $row) {
+				$ids[] = (int)$row['product_id'];
+			}
+			self::$search_ids[$key] = count($ids) > self::SEARCH_ID_LIMIT ? false : $ids;
+		}
+
+		if (self::$search_ids[$key] === false) {
+			return array('join' => " INNER JOIN (" . $union . ") cc_search ON (cc_search.product_id = p.product_id)", 'where' => '');
+		}
+
+		return array('join' => '', 'where' => self::$search_ids[$key] ? " AND p.product_id IN (" . implode(',', self::$search_ids[$key]) . ")" : " AND 1 = 0");
 	}
 
 
@@ -916,7 +1091,7 @@ class ModelCatalogProduct extends Model {
 	}
 
 	public function getTotalProductSpecials() {
-		$query = $this->db->query("SELECT COUNT(DISTINCT ps.product_id) AS total FROM " . DB_PREFIX . "product_special ps LEFT JOIN " . DB_PREFIX . "product p ON (ps.product_id = p.product_id) LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' AND ps.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ((ps.date_start < NOW()) AND (ps.date_end < '1000-01-01' OR ps.date_end > NOW()))");
+		$query = $this->db->query("SELECT COUNT(DISTINCT ps.product_id) AS total FROM " . DB_PREFIX . "product_special ps LEFT JOIN " . DB_PREFIX . "product p ON (ps.product_id = p.product_id) INNER JOIN " . DB_PREFIX . "product_description pd ON (p.product_id = pd.product_id AND pd.language_id = '" . (int)$this->config->get('config_language_id') . "') LEFT JOIN " . DB_PREFIX . "product_to_store p2s ON (p.product_id = p2s.product_id) WHERE p.status = '1' AND p.date_available <= NOW() AND p2s.store_id = '" . (int)$this->config->get('config_store_id') . "' AND ps.customer_group_id = '" . (int)$this->config->get('config_customer_group_id') . "' AND ((ps.date_start < NOW()) AND (ps.date_end < '1000-01-01' OR ps.date_end > NOW()))");
 
 		if (isset($query->row['total'])) {
 			return $query->row['total'];

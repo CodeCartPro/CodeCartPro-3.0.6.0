@@ -14,7 +14,7 @@ $_['text_preflight_ready'] = 'Preflight passed. The upgrade can start after back
 $_['text_preflight_blocked'] = 'Upgrade is blocked until all required checks pass.';
 $_['error_preflight_blocked'] = 'Upgrade preflight has blockers. Return to the upgrade page and fix them before retrying.';
 $_['error_backup_required'] = 'Confirm a verified full backup before starting the upgrade.';
-$_['preflight_php'] = 'Use one supported PHP version: 8.1, 8.2, 8.3, 8.4 or 8.5.';
+$_['preflight_php'] = 'Use one supported PHP version: 8.2, 8.3, 8.4, 8.5 or 8.6.';
 $_['preflight_extension'] = 'Required by the supported CodeCart PRO runtime.';
 $_['preflight_config'] = 'Existing configuration must be present and readable. The updater does not rewrite config.php or admin/config.php.';
 $_['preflight_db_connection'] = 'Existing store database must be readable before migration.';
@@ -63,3 +63,12 @@ $_['button_login'] = 'Sign in';
 $_['error_login'] = 'Invalid username or password, or the account has no administrator permissions.';
 $_['error_login_attempts'] = 'Too many failed attempts. Try again in 15 minutes.';
 $_['error_login_required'] = 'The installer session is not authorised or has expired. Reload the page and sign in again.';
+
+$_['button_show_password'] = 'Show password';
+$_['button_hide_password'] = 'Hide password';
+
+$_['text_warnings_nonblocking'] = 'Warnings do not block UPDATE. Confirm your verified backup below to continue.';
+$_['text_backup_unlock'] = 'Confirming the backup enables the Continue button.';
+$_['error_upgrade_stage'] = 'Migration %s could not complete.';
+$_['text_php_patch_notice'] = 'Check with your host that the October 2026 PHP security fixes are installed. Backported fixes may keep the old version number.';
+$_['preflight_divido'] = 'Check legacy Divido files even if disabled. Back up the store and remove unused files. Confirm compatibility before upgrading an active integration.';

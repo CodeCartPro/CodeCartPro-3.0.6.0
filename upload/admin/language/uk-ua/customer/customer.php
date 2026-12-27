@@ -27,6 +27,7 @@ $_['text_reward']               = 'Бонусні бали';
 $_['text_reward_add']           = 'Додати бонусні бали';
 $_['text_ip']                   = 'IP-адреси';
 $_['text_option']               = 'Опції';
+$_['text_customer_orders']      = 'Замовлення клієнта';
 $_['text_filter']               = 'Фільтр';
 $_['text_login']                = 'Увійти в магазин';
 $_['text_unlock']               = 'Розблокувати';
@@ -43,7 +44,7 @@ $_['column_amount']         = 'Разом';
 $_['column_points']         = 'Бонусні бали';
 $_['column_ip']             = 'IP';
 $_['column_total']          = 'Загальна сума';
-$_['column_action']         = 'Дія';
+$_['column_action']         = 'Дії';
 
 // Entry
 $_['entry_customer_group']  = 'Група покупців';

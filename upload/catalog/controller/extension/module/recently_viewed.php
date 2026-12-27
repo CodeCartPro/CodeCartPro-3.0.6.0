@@ -56,10 +56,10 @@ class ControllerExtensionModuleRecentlyViewed extends Controller {
 		}
 
 		$card_attributes = array();
-		$card_mode = (string)$this->config->get('theme_default_product_card_content');
-			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'attributes';
-			$card_attribute_limit = max(1, min(10, (int)$this->config->get('theme_default_product_card_attribute_limit')));
-			if (!$this->config->get('theme_default_product_card_attribute_limit')) { $card_attribute_limit = 3; }
+		$card_theme = 'theme_' . $this->config->get('config_theme') . '_';
+			$card_mode = (string)$this->config->get($card_theme . 'product_card_content');
+			$data['card_content'] = in_array($card_mode, array('none','description','attributes','both'), true) ? $card_mode : 'both';
+			$card_attribute_limit = $this->config->get($card_theme . 'product_card_attribute_limit') ? max(1, min(10, (int)$this->config->get($card_theme . 'product_card_attribute_limit'))) : 4;
 		if (in_array($data['card_content'], array('attributes','both'), true)) {
 			$product_ids = array();
 			foreach ($results as $result) { $product_ids[] = (int)$result['product_id']; }
@@ -68,7 +68,7 @@ class ControllerExtensionModuleRecentlyViewed extends Controller {
 
 		$data['products'] = array();
 		foreach ($results as $result) {
-			$image = !empty($result['image']) ? $this->model_tool_image->resize($result['image'], $width, $height) : $this->model_tool_image->resize('no_image.webp', $width, $height);
+			$image = !empty($result['image']) ? ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage($result['image'], $width, $height) : $this->model_tool_image->resize($result['image'], $width, $height)) : ($this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->productImage('no_image.webp', $width, $height) : $this->model_tool_image->resize('no_image.webp', $width, $height));
 			if ($this->customer->isLogged() || !$this->config->get('config_customer_price')) {
 				$price = \CodeCart\Core\TaxDisplay::primary($this->registry, $result['price'], (int)$result['tax_class_id'], isset($result['tax_display_mode']) ? $result['tax_display_mode'] : 'inherit');
 			} else {
@@ -84,6 +84,7 @@ class ControllerExtensionModuleRecentlyViewed extends Controller {
 			$tax = \CodeCart\Core\TaxDisplay::secondary($this->registry, $tax_price, (int)$result['tax_class_id'], isset($result['tax_display_mode']) ? $result['tax_display_mode'] : 'inherit');
 			$rating = $this->config->get('config_review_status') ? $result['rating'] : false;
 			$data['products'][] = array(
+                    'image_size' => $this->config->get('config_theme') === 'codecart' ? $this->model_tool_image->getProductImageSize(!empty($result['image']) ? $result['image'] : 'no_image.webp', $width, $height) : array(),
 				'product_id' => (int)$result['product_id'],
 				'attributes' => isset($card_attributes[(int)$result['product_id']]) ? $card_attributes[(int)$result['product_id']] : array(),
 				'can_buy' => (int)$result['quantity'] > 0,
@@ -101,7 +102,9 @@ class ControllerExtensionModuleRecentlyViewed extends Controller {
 		}
 
 		$this->document->addStyle('catalog/view/javascript/codecart/modules/native-modules.css?v=3.0.6.0-9');
-		$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-7', 'footer');
-		return $this->load->view('extension/module/recently_viewed', $data);
+		$this->document->addScript('catalog/view/javascript/codecart/modules/native-modules.js?v=3.0.6.0-8', 'footer');
+		$html = $this->load->view('extension/module/recently_viewed', $data);
+        if (trim((string)$html)!=='') { \CodeCart\Core\InternalLinking::rememberCards($this->registry,$data['products']); }
+        return $html;
 	}
 }

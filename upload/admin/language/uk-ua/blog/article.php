@@ -1,4 +1,5 @@
 <?php
+$_['text_blog_quick_save_failed'] = 'Не вдалося зберегти зміну. Перевірте права доступу та повторіть спробу.';
 
 // Heading
 $_['heading_title']          = 'Статті блогу';
@@ -18,8 +19,9 @@ $_['column_name']            = 'Назва статті';
 $_['column_image']           = 'Зображення';
 $_['column_status']          = 'Статус';
 $_['column_noindex']         = 'Індексація';
-$_['column_action']          = 'Операції';
+$_['column_action'] = 'Дії';
 $_['column_date_added']      = 'Дата додавання';
+$_['column_viewed'] = 'Перегляди';
 
 // Entry
 $_['entry_name']             = 'Назва статті';
@@ -67,3 +69,14 @@ $_['text_relation_button_help'] = 'Автоматично підбирає ва�
 $_['text_relation_autofill_result'] = 'Автопідбір у ручне поле додав: %a. Зараз вибрано: %t. Ліміт: %m. Натисніть «Зберегти». Auto Relation Layer генерується окремо через фонову чергу.';
 $_['text_relation_selected_count'] = 'У полі зараз вибрано: %t. Ліміт автопідбору: %m.';
 $_['error_unique'] = 'SEO URL має бути унікальним!';
+
+// Per-page Schema.org JSON-LD settings
+$_['entry_schema_type'] = 'Тип розмітки Schema.org';
+$_['help_schema_type'] = 'Автоматично — BlogPosting. Article — для звичайних редакційних статей, NewsArticle — для справжніх новин. Без розмітки вимикає тільки тип статті. Зберігається звичайною кнопкою.';
+$_['text_schema_auto'] = 'Автоматично';
+$_['text_schema_blogposting'] = 'Публікація блогу (BlogPosting)';
+$_['text_schema_article'] = 'Стаття (Article)';
+$_['text_schema_newsarticle'] = 'Новина (NewsArticle)';
+$_['text_schema_none'] = 'Без розмітки цієї сторінки';
+
+$_['entry_filter_category'] = 'Категорія';

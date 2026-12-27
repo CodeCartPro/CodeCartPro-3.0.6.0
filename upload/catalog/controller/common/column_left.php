@@ -53,11 +53,12 @@ class ControllerCommonColumnLeft extends Controller {
 		$data['modules'] = array();
 
 		$modules = $this->model_design_layout->getLayoutModules($layout_id, 'column_left');
+		$this->model_setting_module->getModulesByIds($this->model_design_layout->getLayoutModuleIds($layout_id));
 
 		foreach ($modules as $module) {
 			$part = explode('.', $module['code']);
 
-			if (isset($part[0]) && $this->config->get('module_' . $part[0] . '_status')) {
+			if ($this->config->get('module_' . $part[0] . '_status')) {
 				$module_data = $this->load->controller('extension/module/' . $part[0]);
 
 				if ($module_data) {

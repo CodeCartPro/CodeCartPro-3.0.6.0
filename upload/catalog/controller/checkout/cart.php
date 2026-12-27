@@ -71,14 +71,9 @@ class ControllerCheckoutCart extends Controller {
 
 			$products = $this->cart->getProducts();
 
+			$product_quantities = $this->getProductQuantities($products);
 			foreach ($products as $product) {
-				$product_total = 0;
-
-				foreach ($products as $product_2) {
-					if ($product_2['product_id'] == $product['product_id']) {
-						$product_total += $product_2['quantity'];
-					}
-				}
+				$product_total = $product_quantities[(int)$product['product_id']];
 
 				if ($product['minimum'] > $product_total) {
 					$data['error_warning'] = sprintf($this->language->get('error_minimum'), $product['name'], $product['minimum']);
@@ -209,6 +204,7 @@ class ControllerCheckoutCart extends Controller {
 					}
 				}
 
+				/** @var array<int, array<string, mixed>> $totals Total extensions populate rows through the shared references. */
 				$sort_order = array();
 
 				foreach ($totals as $key => $value) {
@@ -226,6 +222,10 @@ class ControllerCheckoutCart extends Controller {
 					'text'  => $this->currency->format($total['value'], $this->session->data['currency'])
 				);
 			}
+
+			$this->load->model('checkout/free_shipping');
+
+			$data['free_shipping'] = $this->model_checkout_free_shipping->getProgress();
 
 			$data['continue'] = $this->url->link('common/home');
 
@@ -295,7 +295,7 @@ class ControllerCheckoutCart extends Controller {
 				$quantity = 1;
 			}
 
-			if (isset($this->request->post['option'])) {
+			if (isset($this->request->post['option']) && is_array($this->request->post['option'])) {
 				$option = array_filter($this->request->post['option']);
 			} else {
 				$option = array();
@@ -305,7 +305,7 @@ class ControllerCheckoutCart extends Controller {
 
 			foreach ($product_options as $product_option) {
 				if ($product_option['required'] && empty($option[$product_option['product_option_id']])) {
-					$json['error']['option'][$product_option['product_option_id']] = sprintf($this->language->get('error_required'), $product_option['name']);
+					$json['error']['option'][$product_option['product_option_id']] = sprintf($this->language->get('error_required'), htmlspecialchars((string)$product_option['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false));
 				}
 			}
 
@@ -330,9 +330,31 @@ class ControllerCheckoutCart extends Controller {
 			}
 
 			if (!$json) {
+                // Compare persisted cart quantities, never merely a click or requested quantity.
+                $ga4_before = null;
+                try {
+                    if ($quantity > 0 && ($this->customer->isLogged() || !$this->config->get('config_customer_price')) && class_exists(\CodeCart\Core\Ga4Ecommerce::class) && \CodeCart\Core\Ga4Ecommerce::consented($this->registry)) {
+                        $ga4_before = array_column($this->cart->getProducts(), 'quantity', 'cart_id');
+                    }
+                } catch (\Throwable $e) {
+                    $this->log->write('GA4 cart snapshot unavailable.');
+                }
 				$this->cart->add($this->request->post['product_id'], $quantity, $option, $recurring_id);
+                if ($ga4_before !== null) {
+                    try {
+                        $ga4_rows = \CodeCart\Core\Ga4Ecommerce::addedProducts($ga4_before, $this->cart->getProducts(), $product_id);
+                        $ga4_event = \CodeCart\Core\Ga4Ecommerce::cartEvent($this->registry, 'add_to_cart', $ga4_rows);
+                        if ($ga4_event) {
+                            $ga4_event['id'] = bin2hex(random_bytes(16));
+                            $json['codecart_ga4'] = $ga4_event;
+                        }
+                    } catch (\Throwable $e) {
+                        $this->log->write('GA4 cart event unavailable.');
+                    }
+                }
 
-				$json['success'] = sprintf($this->language->get('text_success'), $this->url->link('product/product', 'product_id=' . $this->request->post['product_id']), $product_info['name'], $this->url->link('checkout/cart'));
+
+				$json['success'] = sprintf($this->language->get('text_success'), $this->url->link('product/product', 'product_id=' . $this->request->post['product_id']), htmlspecialchars((string)$product_info['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), $this->url->link('checkout/cart'));
 
 				// Unset all shipping and payment methods
 				unset($this->session->data['shipping_method']);
@@ -375,6 +397,7 @@ class ControllerCheckoutCart extends Controller {
 						}
 					}
 
+					/** @var array<int, array<string, mixed>> $totals Total extensions populate rows through the shared references. */
 					$sort_order = array();
 
 					foreach ($totals as $key => $value) {
@@ -390,8 +413,7 @@ class ControllerCheckoutCart extends Controller {
 			}
 		}
 
-		$this->response->addHeader('Content-Type: application/json');
-		$this->response->setOutput(json_encode($json));
+		$this->response->setJsonOutput($json);
 	}
 
 	public function edit() {
@@ -411,8 +433,7 @@ class ControllerCheckoutCart extends Controller {
 				$json['total'] = $this->getCartTotalText();
 			}
 
-			$this->response->addHeader('Content-Type: application/json; charset=utf-8');
-			$this->response->setOutput(json_encode($json));
+			$this->response->setJsonOutput($json);
 			return;
 		}
 
@@ -427,8 +448,7 @@ class ControllerCheckoutCart extends Controller {
 			return;
 		}
 
-		$this->response->addHeader('Content-Type: application/json; charset=utf-8');
-		$this->response->setOutput(json_encode($json));
+		$this->response->setJsonOutput($json);
 	}
 
 	public function remove() {
@@ -485,6 +505,7 @@ class ControllerCheckoutCart extends Controller {
 					}
 				}
 
+				/** @var array<int, array<string, mixed>> $totals Total extensions populate rows through the shared references. */
 				$sort_order = array();
 
 				foreach ($totals as $key => $value) {
@@ -497,8 +518,7 @@ class ControllerCheckoutCart extends Controller {
 			$json['total'] = sprintf($this->language->get('text_items'), $this->cart->countProducts() + (isset($this->session->data['vouchers']) ? count($this->session->data['vouchers']) : 0), $this->currency->format($total, $this->session->data['currency']));
 		}
 
-		$this->response->addHeader('Content-Type: application/json');
-		$this->response->setOutput(json_encode($json));
+		$this->response->setJsonOutput($json);
 	}
 
 	private function clearCartSelections() {
@@ -536,14 +556,20 @@ class ControllerCheckoutCart extends Controller {
 		return (string)$this->config->get('theme_default_commerce_style') === 'modern' && (bool)$this->config->get('config_quick_checkout_status');
 	}
 
+	private function getProductQuantities(array $products): array {
+		$quantities = array();
+		foreach ($products as $product) {
+			$id = (int)$product['product_id'];
+			$quantities[$id] = ($quantities[$id] ?? 0) + (int)$product['quantity'];
+		}
+		return $quantities;
+	}
+
 	private function minimumQuantitiesValid() {
 		$products = $this->cart->getProducts();
+		$quantities = $this->getProductQuantities($products);
 		foreach ($products as $product) {
-			$total = 0;
-			foreach ($products as $candidate) {
-				if ((int)$candidate['product_id'] === (int)$product['product_id']) { $total += (int)$candidate['quantity']; }
-			}
-			if ((int)$product['minimum'] > $total) { return false; }
+			if ((int)$product['minimum'] > $quantities[(int)$product['product_id']]) { return false; }
 		}
 		return true;
 	}

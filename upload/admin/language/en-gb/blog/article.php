@@ -1,4 +1,5 @@
 <?php
+$_['text_blog_quick_save_failed'] = 'Could not save this change. Check permissions and retry.';
 // *	@source		See SOURCE.txt for source and other copyright.
 // *	@license	GNU General Public License version 3; see LICENSE.txt
 
@@ -19,6 +20,7 @@ $_['column_status']          = 'Status';
 $_['column_noindex']         = 'Index';
 $_['column_action']          = 'Action';
 $_['column_date_added']      = 'Date Added';
+$_['column_viewed'] = 'Views';
 
 // Entry
 $_['entry_name']             = 'Article Name';
@@ -68,3 +70,14 @@ $_['error_unique'] = 'SEO URL must be unique!';
 $_['text_filter'] = 'Filter';
 $_['help_main_category'] = 'Select main category';
 $_['text_keyword'] = 'Do not use spaces, instead replace spaces with - and make sure the SEO URL is globally unique.';
+
+// Per-page Schema.org JSON-LD settings
+$_['entry_schema_type'] = 'Schema.org page type';
+$_['help_schema_type'] = 'Automatic uses BlogPosting. Choose Article for general editorial content or NewsArticle for genuine news reporting. None skips the article-specific node; site-wide markup and breadcrumbs remain.';
+$_['text_schema_auto'] = 'Automatic';
+$_['text_schema_blogposting'] = 'Blog post (BlogPosting)';
+$_['text_schema_article'] = 'Article (Article)';
+$_['text_schema_newsarticle'] = 'News (NewsArticle)';
+$_['text_schema_none'] = 'No page-specific markup';
+
+$_['entry_filter_category'] = 'Category';
